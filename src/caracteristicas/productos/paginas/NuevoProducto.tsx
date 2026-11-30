@@ -1,6 +1,5 @@
 import { CameraIcon, ScanLineIcon } from "lucide-react"
 import { useMemo, useState } from "react"
-import { Link } from "react-router-dom"
 import { ProblemaApi } from "@/api/errores"
 import type { EntradaProducto, Producto } from "@/api/tipos"
 import { useCategorias } from "@/caracteristicas/categorias"
@@ -72,7 +71,7 @@ export function NuevoProducto() {
           categoriaId: categoria?.id,
         },
         aviso:
-          "Datos sugeridos del catálogo externo: revísalos y completa el precio (RN-16).",
+          "Revisa los datos sugeridos por el catálogo y completa el precio.",
       }
     }
     return null
@@ -98,13 +97,6 @@ export function NuevoProducto() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <Link
-        to="/productos"
-        className="inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
-      >
-        ← Volver a productos
-      </Link>
-
       <PaginaTitulo
         titulo="Nuevo producto"
         descripcion="Escanea el código de barras para autocompletar los datos. Si no está registrado, se consulta el catálogo externo."

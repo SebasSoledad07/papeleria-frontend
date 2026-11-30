@@ -13,6 +13,7 @@ import {
   WarehouseIcon,
 } from "lucide-react"
 import type { Rol } from "@/api/tipos"
+import { matchPath } from "react-router-dom"
 
 export interface ElementoMenu {
   ruta: string
@@ -90,4 +91,23 @@ export const menu: ElementoMenu[] = [
 export function menuPorRol(rol: Rol | undefined): ElementoMenu[] {
   if (!rol) return []
   return menu.filter((item) => item.roles.includes(rol))
+}
+
+const seccionesDeRegreso = [
+  { paginas: ["/productos/nuevo", "/productos/:id/kardex"], ruta: "/productos", etiqueta: "Volver a Productos" },
+  { paginas: ["/caja/cierre"], ruta: "/caja", etiqueta: "Volver a Caja" },
+  { paginas: ["/ventas/:id"], ruta: "/ventas", etiqueta: "Volver a Ventas" },
+  { paginas: ["/reportes/:nombre"], ruta: "/reportes", etiqueta: "Volver a Reportes" },
+  { paginas: ["/inventario/ajustes", "/inventario/conteo"], ruta: "/inventario/compras", etiqueta: "Volver a Inventario" },
+]
+
+export function regresoParaRuta(ruta: string, rol: Rol | undefined) {
+  if (ruta === "/") return null
+
+  const seccion = seccionesDeRegreso.find(({ paginas }) => paginas.some((pagina) => matchPath(pagina, ruta)))
+  if (seccion && menuPorRol(rol).some((elemento) => elemento.ruta === seccion.ruta)) {
+    return { ruta: seccion.ruta, etiqueta: seccion.etiqueta }
+  }
+
+  return { ruta: "/", etiqueta: "Volver al panel" }
 }

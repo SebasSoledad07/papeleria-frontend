@@ -7,6 +7,7 @@ import { PantallaCarga } from "@/componentes/comunes/PantallaCarga"
 import { Button } from "@/componentes/ui/button"
 import { Input } from "@/componentes/ui/input"
 import { formatearDinero } from "@/lib/formato"
+import { notificarError } from "@/lib/notificaciones"
 import { useAnularVenta } from "../hooks/useAnularVenta"
 import { useVenta } from "../hooks/useVenta"
 
@@ -43,7 +44,9 @@ export function VentaDetalle() {
 
   function reimprimir() {
     if (!id) return
-    window.open(`/api/venta/${id}/tirilla`, "_blank")
+    if (!window.open(`/api/venta/${id}/tirilla`, "_blank")) {
+      notificarError("No se pudo abrir la tirilla.", "Permite las ventanas emergentes e inténtalo de nuevo.")
+    }
   }
 
   return (

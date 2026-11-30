@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { Input } from "@/componentes/ui/input"
-import { esCodigoDeBarras } from "./codigos"
+import { esCodigoDeBarras, soloDigitosCodigo } from "./codigos"
 
 interface Props {
   onCodigo?: (codigo: string) => void
@@ -45,7 +45,7 @@ export function CampoCodigo({
     // Conserva el foco (RNF-05) salvo que el foco haya pasado a otro control
     // de forma intencional o haya una ventana modal abierta.
     window.setTimeout(() => {
-      if (document.querySelector('[role="dialog"]')) return
+      if (document.querySelector('[role="dialog"]:not([aria-modal="false"])')) return
       if (document.activeElement === document.body) ref.current?.focus()
     }, 0)
   }
@@ -61,7 +61,8 @@ export function CampoCodigo({
       autoComplete="off"
       autoCorrect="off"
       spellCheck={false}
-      onChange={(evento) => setValor(evento.target.value)}
+      inputMode={onTexto ? "text" : "numeric"}
+      onChange={(evento) => setValor(onTexto ? evento.target.value : soloDigitosCodigo(evento.target.value))}
       onBlur={alPerderFoco}
       onKeyDown={(evento) => {
         if (evento.key === "Enter") {

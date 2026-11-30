@@ -28,9 +28,9 @@ export function CierreCaja() {
     }
   }
 
-  if (caja.isPending) return <PantallaCarga />
+  if (!resultado && caja.isPending) return <PantallaCarga />
 
-  if (caja.isError || !caja.data) {
+  if (!resultado && (caja.isError || !caja.data)) {
     return (
       <div className="space-y-6">
         <PaginaTitulo titulo="Cierre de caja" descripcion="No hay caja abierta." />
@@ -42,12 +42,12 @@ export function CierreCaja() {
     <div className="space-y-6">
       <PaginaTitulo
         titulo="Cierre de caja"
-        descripcion="Cuenta el efectivo y confirma (RF-29, RN-41)."
+        descripcion="Cuenta el efectivo y confirma el cierre."
       />
       {cerrar.isError ? <AvisoError error={cerrar.error} /> : null}
       {resultado ? (
         <div className="space-y-2 rounded-xl border bg-card p-4">
-          <p>Efectivo esperado: {formatearDinero(Number(resultado.baseEfectivo))}</p>
+          <p>Base inicial: {formatearDinero(resultado.baseEfectivo)}</p>
           <p>Efectivo contado: {formatearDinero(Number(resultado.efectivoContado))}</p>
           <p>Diferencia: {formatearDinero(Number(resultado.diferencia))}</p>
         </div>

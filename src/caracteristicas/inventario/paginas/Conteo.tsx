@@ -92,7 +92,7 @@ export function Conteo() {
     <div className="space-y-6">
       <PaginaTitulo
         titulo="Conteo físico"
-        descripcion="Escanea los productos y registra la cantidad contada (RF-18)."
+        descripcion="Escanea los productos y registra la cantidad contada."
       />
       {conteo.isError ? <AvisoError error={conteo.error} /> : null}
       {aviso ? (

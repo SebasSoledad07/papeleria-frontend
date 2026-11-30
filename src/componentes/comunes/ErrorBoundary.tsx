@@ -1,7 +1,7 @@
 import { Component } from "react"
 import type { ErrorInfo, ReactNode } from "react"
-import { AlertTriangleIcon } from "lucide-react"
-import { Button } from "@/componentes/ui/button"
+import { AlertTriangleIcon, ArrowLeftIcon } from "lucide-react"
+import { Button, buttonVariants } from "@/componentes/ui/button"
 
 interface Props {
   children: ReactNode
@@ -24,6 +24,7 @@ export class ErrorBoundary extends Component<Props, Estado> {
 
   render() {
     if (this.state.huboError) {
+      const enPanel = window.location.pathname === "/"
       return (
         <div className="flex min-h-dvh items-center justify-center p-6">
           <div className="max-w-md space-y-4 text-center">
@@ -33,10 +34,16 @@ export class ErrorBoundary extends Component<Props, Estado> {
             <div className="space-y-1.5">
               <h1 className="text-2xl font-semibold">Algo salió mal</h1>
               <p className="text-sm text-muted-foreground">
-                Recarga la página para continuar trabajando.
+                Puedes regresar o recargar la página.
               </p>
             </div>
-            <Button onClick={() => window.location.reload()}>Recargar</Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <a href={enPanel ? "/landing.html" : "/"} className={buttonVariants({ variant: "outline" })}>
+                <ArrowLeftIcon aria-hidden="true" />
+                {enPanel ? "Volver al inicio" : "Volver al panel"}
+              </a>
+              <Button onClick={() => window.location.reload()}>Recargar</Button>
+            </div>
           </div>
         </div>
       )

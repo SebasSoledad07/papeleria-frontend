@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { notificarExito } from "@/lib/notificaciones"
 import { apiPut } from "@/api/cliente"
 import { claveUsuarios } from "./useUsuarios"
 
@@ -12,6 +13,7 @@ export function useCambiarClave() {
   return useMutation({
     mutationFn: ({ id, clave }: Params) =>
       apiPut<void>(`/api/usuario/${id}/clave`, { clave }),
+    onSuccess: () => notificarExito("Clave actualizada."),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: claveUsuarios })
     },

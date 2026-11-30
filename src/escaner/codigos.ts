@@ -4,6 +4,10 @@ export function esCodigoDeBarras(valor: string): boolean {
   return /^\d{8,14}$/.test(valor)
 }
 
+export function soloDigitosCodigo(valor: string): string {
+  return valor.replace(/\D/g, "")
+}
+
 // Genera un código interno EAN-13 con prefijo '2' para el botón
 // «Generar código interno» del formulario de producto (RF-03, RN-15).
 // Espeja GeneradorCodigoInterno del backend: es una sugerencia en pantalla;

@@ -63,6 +63,19 @@ function renderDialogo(props: Partial<Parameters<typeof ProductoDialogo>[0]> = {
 }
 
 describe("ProductoDialogo", () => {
+  it("filtra letras y separadores al escribir o pegar un código de barras", async () => {
+    const usuario = userEvent.setup()
+    renderDialogo()
+    const campo = screen.getByLabelText("Código de barras")
+    expect(campo).toHaveAttribute("inputmode", "numeric")
+
+    await usuario.type(campo, "0a12b")
+    expect(campo).toHaveValue("012")
+    await usuario.clear(campo)
+    await usuario.paste("00-34 A56")
+    expect(campo).toHaveValue("003456")
+  })
+
   it("edita un producto cambiando el precio con confirmación (RF-05, RN-07)", async () => {
     responderSesion("ADMIN")
     const usuario = userEvent.setup()
@@ -71,6 +84,7 @@ describe("ProductoDialogo", () => {
     renderDialogo({ producto: productoEjemplo, onCerrar })
 
     const precio = await screen.findByLabelText("Precio de venta (IVA incluido)")
+    await waitFor(() => expect(precio).toBeEnabled())
     expect(precio).toHaveValue("1000")
     await usuario.clear(precio)
     await usuario.type(precio, "1500")
@@ -120,7 +134,7 @@ describe("ProductoDialogo", () => {
 
     expect(
       await screen.findByText(
-        "El precio de venta es menor o igual al costo. Revisa el margen (RN-06).",
+        "El precio de venta es menor o igual al costo. Revisa el margen.",
       ),
     ).toBeInTheDocument()
     await waitFor(() => {
@@ -161,19 +175,40 @@ describe("ProductoDialogo", () => {
     })
   })
 
-  it("preserva el costo actual al editar como bodeguero (D-9)", async () => {
+  it("omite costo y precio al editar como bodeguero (RN-44)", async () => {
     responderSesion("BODEGUERO")
     const usuario = userEvent.setup()
     capturar("/api/producto/1")
     renderDialogo({ producto: productoEjemplo })
 
     expect(screen.queryByLabelText("Costo")).not.toBeInTheDocument()
+    expect(screen.getByLabelText("Precio de venta (IVA incluido)")).toBeDisabled()
     await usuario.click(screen.getByRole("button", { name: "Guardar" }))
 
     await waitFor(() => {
-      expect(cuerpoEnviado).toEqual(
-        expect.objectContaining({ precioVenta: 1000, costo: 600 }),
-      )
+      expect(cuerpoEnviado).toEqual(expect.objectContaining({ nombre: productoEjemplo.nombre }))
+      expect(cuerpoEnviado).not.toHaveProperty("precioVenta")
+      expect(cuerpoEnviado).not.toHaveProperty("costo")
+    })
+  })
+
+  it("omite el stock ingresado si el producto se da de alta como servicio (RN-24)", async () => {
+    responderSesion("BODEGUERO")
+    const usuario = userEvent.setup()
+    capturar("/api/producto")
+    renderDialogo()
+
+    await usuario.type(screen.getByLabelText("Nombre"), "Fotocopia")
+    await usuario.selectOptions(screen.getByLabelText("Categoría"), "Cuadernos")
+    await usuario.type(screen.getByLabelText("Precio de venta (IVA incluido)"), "500")
+    await usuario.type(screen.getByLabelText("Stock inicial"), "5")
+    await usuario.selectOptions(screen.getByLabelText("Unidad"), "SERVICIO")
+    expect(screen.queryByLabelText("Stock inicial")).not.toBeInTheDocument()
+    await usuario.click(screen.getByRole("button", { name: "Guardar" }))
+
+    await waitFor(() => {
+      expect(cuerpoEnviado).toEqual(expect.objectContaining({ nombre: "Fotocopia", unidad: "SERVICIO" }))
+      expect(cuerpoEnviado).not.toHaveProperty("stockInicial")
     })
   })
 })

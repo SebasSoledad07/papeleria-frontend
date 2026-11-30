@@ -6,8 +6,10 @@ import { PaginaTitulo } from "@/componentes/comunes/PaginaTitulo"
 import { PantallaCarga } from "@/componentes/comunes/PantallaCarga"
 import { Button } from "@/componentes/ui/button"
 import { Input } from "@/componentes/ui/input"
-import { apiGet } from "@/api/cliente"
+import { apiDescargar, apiGet } from "@/api/cliente"
+import { mensajeDeError } from "@/api/errores"
 import { formatearDinero } from "@/lib/formato"
+import { notificarError, notificarExito } from "@/lib/notificaciones"
 
 function esDinero(clave: string) {
   return /cop|total|valor|costo|utilidad|precio|ticket|iva/i.test(clave)
@@ -63,6 +65,7 @@ export function Reporte() {
   const [desde, setDesde] = useState("")
   const [hasta, setHasta] = useState("")
   const [aplicados, setAplicados] = useState({ desde: "", hasta: "" })
+  const [exportando, setExportando] = useState<"xlsx" | "pdf" | null>(null)
 
   const consulta = useQuery({
     queryKey: ["reporte", nombre, aplicados.desde, aplicados.hasta],
@@ -76,22 +79,25 @@ export function Reporte() {
   })
 
   async function exportar(formato: "xlsx" | "pdf") {
+    setExportando(formato)
     try {
       const qs = new URLSearchParams({ reporte: nombre, formato })
       if (aplicados.desde) qs.set("desde", aplicados.desde)
       if (aplicados.hasta) qs.set("hasta", aplicados.hasta)
-      const respuesta = await fetch(`/api/reporte/exportar?${qs}`, {
-        credentials: "include",
-      })
-      const blob = await respuesta.blob()
+      const blob = await apiDescargar(`/api/reporte/exportar?${qs}`)
       const url = URL.createObjectURL(blob)
       const a = document.createElement("a")
       a.href = url
-      a.download = `${nombre}.${formato === "pdf" ? "pdf" : "xlsx"}`
+      a.download = `${nombre}.${formato}`
+      document.body.append(a)
       a.click()
-      URL.revokeObjectURL(url)
-    } catch {
-      // ignore
+      a.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+      notificarExito("Descarga del reporte iniciada.")
+    } catch (error) {
+      notificarError("No se pudo exportar el reporte.", mensajeDeError(error))
+    } finally {
+      setExportando(null)
     }
   }
 
@@ -141,11 +147,11 @@ export function Reporte() {
         >
           Aplicar
         </Button>
-        <Button variant="outline" onClick={() => void exportar("xlsx")}>
-          Excel
+        <Button variant="outline" disabled={exportando !== null} onClick={() => void exportar("xlsx")}>
+          {exportando === "xlsx" ? "Exportando…" : "Excel"}
         </Button>
-        <Button variant="outline" onClick={() => void exportar("pdf")}>
-          PDF
+        <Button variant="outline" disabled={exportando !== null} onClick={() => void exportar("pdf")}>
+          {exportando === "pdf" ? "Exportando…" : "PDF"}
         </Button>
       </div>
       <TablaGenerica filas={filas} />

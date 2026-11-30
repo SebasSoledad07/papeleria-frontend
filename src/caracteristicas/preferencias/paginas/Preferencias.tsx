@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { PaginaTitulo } from "@/componentes/comunes/PaginaTitulo"
 import { Button } from "@/componentes/ui/button"
+import { notificarError, notificarExito } from "@/lib/notificaciones"
 import { cn } from "@/lib/utils"
 
 interface Preferencias {
@@ -28,13 +29,15 @@ function cargar(): Preferencias {
 }
 
 export function Preferencias() {
-  const [prefs, setPrefs] = useState<Preferencias>(cargar())
-  const [guardado, setGuardado] = useState(false)
+  const [prefs, setPrefs] = useState(cargar)
 
   function guardar() {
-    localStorage.setItem(CLAVE, JSON.stringify(prefs))
-    setGuardado(true)
-    window.setTimeout(() => setGuardado(false), 2000)
+    try {
+      localStorage.setItem(CLAVE, JSON.stringify(prefs))
+      notificarExito("Preferencias guardadas en este equipo.")
+    } catch {
+      notificarError("No se pudieron guardar las preferencias.", "Revisa si el navegador permite el almacenamiento local.")
+    }
   }
 
   return (
@@ -105,12 +108,7 @@ export function Preferencias() {
             <option value="trasera">Trasera</option>
           </select>
         </div>
-        <div className="flex items-center gap-2">
-          <Button onClick={guardar}>Guardar</Button>
-          {guardado ? (
-            <span className="text-sm text-muted-foreground">Guardado.</span>
-          ) : null}
-        </div>
+        <Button onClick={guardar}>Guardar</Button>
       </div>
     </div>
   )

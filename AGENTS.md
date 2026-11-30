@@ -16,7 +16,7 @@ npx tsc -b       # typecheck estricto
 npx vitest run src/lib/formato.test.ts   # una sola prueba/archivo
 ```
 
-No hay CI, Prettier, pre-commit, `test:e2e` ni `api:tipos`. Node ≥ 22.12. `.gitignore` ignora `.env.example` (existe en disco, no en Git).
+GitHub Actions usa Node 24 y ejecuta `npm ci`, `npm run lint`, `npm test` y `npm run build`. No hay Prettier, pre-commit, `test:e2e` ni `api:tipos`. Node ≥ 22.12. `.gitignore` ignora `.env.example` (existe en disco, no en Git).
 
 ## Estado actual (verificado)
 

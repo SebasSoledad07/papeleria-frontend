@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { type FormEvent, useState } from "react"
 import { ShoppingCartIcon } from "lucide-react"
 import type { Caja, EntradaVenta, Producto } from "@/api/tipos"
 import { AvisoError } from "@/componentes/comunes/AvisoError"
@@ -8,6 +8,7 @@ import { Button } from "@/componentes/ui/button"
 import { Input } from "@/componentes/ui/input"
 import { CampoCodigo } from "@/escaner/CampoCodigo"
 import { apiGet } from "@/api/cliente"
+import { mensajeDeError, ProblemaApi } from "@/api/errores"
 import { formatearDinero } from "@/lib/formato"
 import { useAbrirCaja } from "../hooks/useAbrirCaja"
 import { useCajaAbierta } from "../hooks/useCajaAbierta"
@@ -29,6 +30,7 @@ export function Caja() {
   const [carrito, setCarrito] = useState<LineaCarrito[]>([])
   const [descuentoTotal, setDescuentoTotal] = useState("")
   const [cobrando, setCobrando] = useState(false)
+  const [requiereAutorizacion, setRequiereAutorizacion] = useState(false)
   const [pagos, setPagos] = useState<{ medio: string; valor: string }[]>([
     { medio: "EFECTIVO", valor: "" },
   ])
@@ -92,8 +94,16 @@ export function Caja() {
     }
   }
 
-  async function confirmarVenta() {
-    if (!caja.data) return
+  async function confirmarVenta(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault()
+    if (!caja.data || confirmar.isPending) return
+    const formulario = evento.currentTarget
+    const datos = new FormData(formulario)
+    const autorizacion = requiereAutorizacion
+      ? { usuario: String(datos.get("usuarioAutorizador")), clave: String(datos.get("claveAutorizador")) }
+      : undefined
+    const campoClave = formulario.elements.namedItem("claveAutorizador")
+    if (campoClave instanceof HTMLInputElement) campoClave.value = ""
     const entrada: EntradaVenta = {
       cajaId: caja.data.id,
       descuentoTotal: descuento > 0 ? descuento : undefined,
@@ -107,15 +117,24 @@ export function Caja() {
       })),
     }
     try {
-      const venta = await confirmar.mutateAsync(entrada)
+      const venta = await confirmar.enviar(entrada, autorizacion)
       setConsecutivo(venta.consecutivo)
       setCarrito([])
       setDescuentoTotal("")
       setPagos([{ medio: "EFECTIVO", valor: "" }])
+      setRequiereAutorizacion(false)
       setCobrando(false)
-    } catch {
-      // error abajo
+    } catch (error) {
+      if (error instanceof ProblemaApi && error.codigo === "AUTORIZACION_DESCUENTO_REQUERIDA") {
+        setRequiereAutorizacion(true)
+      }
     }
+  }
+
+  function cancelarCobro() {
+    setCobrando(false)
+    setRequiereAutorizacion(false)
+    confirmar.reset()
   }
 
   if (caja.isPending) return <PantallaCarga />
@@ -126,7 +145,7 @@ export function Caja() {
       <div className="space-y-6">
         <PaginaTitulo
           titulo="Caja"
-          descripcion="Abre una caja para empezar a vender (RF-19, RN-30)."
+          descripcion="Abre una caja para empezar a vender."
         />
         {abrir.isError ? <AvisoError error={abrir.error} /> : null}
         <div className="max-w-sm space-y-3">
@@ -155,7 +174,6 @@ export function Caja() {
         titulo="Caja"
         descripcion={`Caja abierta · ${cajaAbierta.usuarioNombre}`}
       />
-      {confirmar.isError ? <AvisoError error={confirmar.error} /> : null}
       {aviso ? (
         <p role="status" className="text-sm text-muted-foreground">{aviso}</p>
       ) : null}
@@ -253,10 +271,11 @@ export function Caja() {
             <span>{formatearDinero(subtotal)}</span>
           </div>
           <div>
-            <label className="text-xs text-muted-foreground">
+            <label className="text-xs text-muted-foreground" htmlFor="descuento-total">
               Descuento total
             </label>
             <Input
+              id="descuento-total"
               inputMode="numeric"
               value={descuentoTotal}
               onChange={(e) =>
@@ -280,8 +299,13 @@ export function Caja() {
 
       {cobrando ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md space-y-3 rounded-xl bg-background p-4">
-            <h2 className="font-semibold">Cobro</h2>
+          <form className="w-full max-w-md space-y-3 rounded-xl bg-background p-4"
+            onSubmit={(evento) => void confirmarVenta(evento)} autoComplete="off"
+            role="dialog" aria-modal="true" aria-labelledby="titulo-cobro">
+            <h2 id="titulo-cobro" className="font-semibold">Cobro</h2>
+            {confirmar.isError ? (
+              <p role="alert" className="text-sm text-destructive">{mensajeDeError(confirmar.error)}</p>
+            ) : null}
             {pagos.map((p, i) => (
               <div key={i} className="flex gap-2">
                 <select
@@ -303,6 +327,7 @@ export function Caja() {
                 </select>
                 <Input
                   inputMode="numeric"
+                  aria-label={`Valor del pago ${i + 1}`}
                   value={p.valor}
                   onChange={(e) =>
                     setPagos((a) =>
@@ -317,6 +342,7 @@ export function Caja() {
               </div>
             ))}
             <Button
+              type="button"
               variant="outline"
               size="sm"
               onClick={() =>
@@ -325,18 +351,27 @@ export function Caja() {
             >
               + Pago
             </Button>
+            {requiereAutorizacion ? (
+              <fieldset className="space-y-2 rounded-lg border p-3" disabled={confirmar.isPending}>
+                <legend className="px-1 font-medium">Autorización del administrador</legend>
+                <label className="text-sm" htmlFor="usuario-autorizador">Usuario del administrador</label>
+                <Input id="usuario-autorizador" name="usuarioAutorizador" required maxLength={60} autoFocus />
+                <label className="text-sm" htmlFor="clave-autorizador">Clave del administrador</label>
+                <Input id="clave-autorizador" name="claveAutorizador" type="password" required maxLength={100} />
+              </fieldset>
+            ) : null}
             <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setCobrando(false)}>
+              <Button type="button" variant="outline" disabled={confirmar.isPending} onClick={cancelarCobro}>
                 Cancelar
               </Button>
               <Button
+                type="submit"
                 disabled={confirmar.isPending}
-                onClick={() => void confirmarVenta()}
               >
                 {confirmar.isPending ? "Confirmando…" : "Confirmar"}
               </Button>
             </div>
-          </div>
+          </form>
         </div>
       ) : null}
     </div>

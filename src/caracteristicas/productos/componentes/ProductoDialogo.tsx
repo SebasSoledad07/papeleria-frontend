@@ -27,6 +27,7 @@ import {
 } from "@/componentes/ui/dialog"
 import { Input } from "@/componentes/ui/input"
 import { generarCodigoInterno } from "@/escaner"
+import { soloDigitosCodigo } from "@/escaner/codigos"
 import { formatearDinero } from "@/lib/formato"
 import { useCrearProducto } from "@/caracteristicas/productos/hooks/useCrearProducto"
 import { useEditarProducto } from "@/caracteristicas/productos/hooks/useEditarProducto"
@@ -61,7 +62,7 @@ interface Props {
 
 function generarEsquema(esAdmin: boolean) {
   return z.object({
-    codigoBarras: z.string().trim().max(13, "Máximo 13 caracteres."),
+    codigoBarras: z.string().trim().regex(/^\d*$/, "Escribe solo números.").max(13, "Máximo 13 dígitos."),
     nombre: z
       .string()
       .trim()
@@ -122,20 +123,22 @@ export function ProductoDialogo({ producto, aviso, porDefecto, onCerrar }: Props
       unidad: producto?.unidad ?? "UNIDAD",
       tarifaIva: producto?.tarifaIva ?? "19",
       precioVenta: producto ? String(producto.precioVenta) : "",
-      costo: producto ? String(producto.costo) : "",
+      costo: producto?.costo == null ? "" : String(producto.costo),
       stockInicial: "",
       stockMinimo: producto?.stockMinimo != null ? String(producto.stockMinimo) : "",
     },
   })
 
+  const codigoBarras = useWatch({ control, name: "codigoBarras" })
   const precioVenta = useWatch({ control, name: "precioVenta" })
   const costo = useWatch({ control, name: "costo" })
+  const unidad = useWatch({ control, name: "unidad" })
   const stockInicial = useWatch({ control, name: "stockInicial" })
   const stockMinimo = useWatch({ control, name: "stockMinimo" })
   const precioNumerico = precioVenta ? Number(precioVenta) : 0
   const costoNumerico = costo ? Number(costo) : 0
   const avisoRn06 =
-    precioNumerico > 0 && costoNumerico > 0 && precioNumerico <= costoNumerico
+    esAdmin && precioNumerico > 0 && costoNumerico > 0 && precioNumerico <= costoNumerico
 
   function aEntrada(datos: DatosEsquema): EntradaProducto {
     const entrada: EntradaProducto = {
@@ -148,16 +151,14 @@ export function ProductoDialogo({ producto, aviso, porDefecto, onCerrar }: Props
         : undefined,
       unidad: datos.unidad as Unidad,
       tarifaIva: datos.tarifaIva as TarifaIva,
-      precioVenta: Number(datos.precioVenta),
-      // El costo solo lo ve el ADMIN (D-9). Al editar un BODEGUERO se
-      // conserva el costo actual; al crear sin verlo, se registra en 0.
-      costo: esAdmin
-        ? Number(datos.costo)
-        : producto
-          ? producto.costo
-          : 0,
     }
-    if (datos.stockInicial) entrada.stockInicial = Number(datos.stockInicial)
+    // RN-44: bodega conserva el precio y el costo vigentes al editar el catálogo.
+    if (esAdmin || !producto) entrada.precioVenta = Number(datos.precioVenta)
+    if (esAdmin) entrada.costo = Number(datos.costo)
+    else if (!producto) entrada.costo = 0
+    if (!producto && datos.unidad !== "SERVICIO" && datos.stockInicial) {
+      entrada.stockInicial = Number(datos.stockInicial)
+    }
     if (datos.stockMinimo) entrada.stockMinimo = Number(datos.stockMinimo)
     return entrada
   }
@@ -177,7 +178,7 @@ export function ProductoDialogo({ producto, aviso, porDefecto, onCerrar }: Props
 
   // Al cambiar el precio se pide confirmación «antes → después» (RF-05, RN-07).
   async function alEnviar(datos: DatosEsquema) {
-    if (producto && Number(datos.precioVenta) !== producto.precioVenta) {
+    if (esAdmin && producto && Number(datos.precioVenta) !== producto.precioVenta) {
       setConfirmarPrecio(datos)
       return
     }
@@ -233,8 +234,13 @@ export function ProductoDialogo({ producto, aviso, porDefecto, onCerrar }: Props
                 {formatearDinero(Number(confirmarPrecio.precioVenta))}
               </p>
               <p className="text-sm text-muted-foreground">
-                El cambio queda registrado en el historial de precios (RN-07).
+                El cambio queda registrado en el historial de precios.
               </p>
+              {editar.isError ? (
+                <p className="text-sm text-destructive" role="alert">
+                  {mensajeDeError(editar.error)}
+                </p>
+              ) : null}
             </div>
             <DialogFooter className="mx-5 mb-4">
               <Button
@@ -262,7 +268,7 @@ export function ProductoDialogo({ producto, aviso, porDefecto, onCerrar }: Props
             noValidate
             className="flex min-h-0 flex-1 flex-col"
           >
-            <div className="grid min-h-0 flex-1 gap-3 overflow-y-auto px-5 py-4 sm:grid-cols-2">
+            <div className="grid min-h-0 flex-1 content-start items-start gap-3 overflow-y-auto px-5 py-4 sm:grid-cols-2 [&_input]:h-9">
               <div className="sm:col-span-2">
                 <Campo
                   etiqueta="Código de barras"
@@ -272,8 +278,10 @@ export function ProductoDialogo({ producto, aviso, porDefecto, onCerrar }: Props
                   <Input
                     id="codigoBarras"
                     autoComplete="off"
-                    placeholder="Si lo dejas vacío, se genera uno interno (RN-15)"
-                    {...register("codigoBarras")}
+                    inputMode="numeric"
+                    placeholder={producto ? undefined : "Si lo dejas vacío, se genera uno interno"}
+                    value={codigoBarras}
+                    onChange={(evento) => setValue("codigoBarras", soloDigitosCodigo(evento.target.value))}
                   />
                   {!producto ? (
                     <Button
@@ -361,9 +369,6 @@ export function ProductoDialogo({ producto, aviso, porDefecto, onCerrar }: Props
                     </option>
                   ))}
                 </select>
-                <p className="text-xs text-muted-foreground">
-                  Valídala con el contador (RN-10).
-                </p>
               </Campo>
               <Campo
                 etiqueta="Precio de venta (IVA incluido)"
@@ -373,6 +378,7 @@ export function ProductoDialogo({ producto, aviso, porDefecto, onCerrar }: Props
                 <CampoDinero
                   id="precioVenta"
                   valor={precioVenta}
+                  deshabilitado={!!producto && !esAdmin}
                   onChange={(valor) =>
                     (setValue)("precioVenta", valor)
                   }
@@ -389,7 +395,7 @@ export function ProductoDialogo({ producto, aviso, porDefecto, onCerrar }: Props
                   />
                 </Campo>
               ) : null}
-              {!producto ? (
+              {!producto && unidad !== "SERVICIO" ? (
                 <Campo
                   etiqueta="Stock inicial"
                   htmlPara="stockInicial"
@@ -428,12 +434,12 @@ export function ProductoDialogo({ producto, aviso, porDefecto, onCerrar }: Props
                   role="note"
                   className="text-sm text-amber-600 sm:col-span-2"
                 >
-                  El precio de venta es menor o igual al costo. Revisa el margen (RN-06).
+                  El precio de venta es menor o igual al costo. Revisa el margen.
                 </p>
               ) : null}
-              {mutacion.isError ? (
+              {activar.isError || mutacion.isError ? (
                 <p className="text-sm text-destructive sm:col-span-2" role="alert">
-                  {mensajeDeError(mutacion.error)}
+                  {mensajeDeError(activar.error ?? mutacion.error)}
                 </p>
               ) : null}
             </div>

@@ -8,10 +8,9 @@
 
 | # | Tema | Hoy en el código | Pregunta |
 |---|---|---|---|
-| D-C1 | Cuerpo de error | `ErrorRespuesta{timestamp, mensaje, ruta}` — **sin `codigo`** | El frontend (`api/errores.ts`) quiere decidir la lógica por `codigo` (`STOCK_INSUFICIENTE`, …). ¿Añadimos `codigo` al cuerpo de error? (recomendado) |
+| D-C1 | Cuerpo de error | `ErrorRespuesta{timestamp, mensaje, ruta, codigo?}` | Los errores de autorización tienen código. ¿Qué otros errores necesitan un código estable? |
 | D-C2 | CSRF | `SecurityConfig` lo tiene **deshabilitado** | ¿Se habilita en v1? Si no, el frontend no pide ni envía `X-XSRF-TOKEN`. Recomendado: mantenerlo deshabilitado (cookie de sesión SameSite + proxy en dev) |
 | D-C3 | Sesión | `GET /api/auth/sesion` devuelve `SesionDto` (o 401 sin cuerpo) | ¿Conservamos `sesion` o migramos a `/api/auth/me`? Recomendado: conservar `sesion` (ya implementado) |
-| D-C4 | Permisos de producto/inventario | `/api/producto/**` y `/api/inventario/**` solo exigen **autenticación** (cualquier rol) | ¿Definir reglas por rol? Ej: cambiar precio solo ADMIN; ajustes de inventario solo ADMIN/BODEGUERO. Si el frontend oculta botones por rol y el backend no los protege, hay que resolverlo |
 | D-C5 | Paths en singular/plural | Todo en **singular**: `/api/producto`, `/api/categoria`, … | ¿Confirmamos singular como estándar del contrato? Los ejemplos de `integracion-api.md` usan plural |
 | D-C6 | Validaciones sin mensaje propio | `ProductoRequest` usa mensajes por defecto de Bean Validation (**en inglés**), p. ej. `Unidad.valueOf(...)` inválida → **500** | ¿Ajustar mensajes a español (RN-03) y devolver 400 en validaciones de producto/unidad/precio? |
 | D-C7 | Ubicación de este archivo | — | ¿Queda en `docs/` del frontend o se mueve a `../inventario-papeleria/docs/`? |
@@ -24,7 +23,7 @@
 
 ## 3. Errores
 
-Cuerpo uniforme de error (`ErrorRespuesta`), **sin `codigo` por ahora (D-C1)**:
+Cuerpo uniforme de error (`ErrorRespuesta`). `codigo` aparece en los errores de autorización de descuentos. En los demás errores puede estar ausente (D-C1).
 
 ```json
 { "timestamp": "2026-10-08T12:00:00Z", "mensaje": "Ya existe un producto con el codigo de barras '7701234567890'.", "ruta": "/api/producto" }
@@ -95,7 +94,9 @@ Adm. inicial (D-4): se crea al arrancar si la tabla está vacía, desde `ADMIN_I
 
 ### 4.6 Producto — `/api/producto`
 
-`ProductoRequest` (crear): `{ codigoBarras?, nombre(oblig, ≤150), marca?(≤100), categoriaId(oblig), proveedorId?, unidad(oblig), tarifaIva(oblig), precioVenta(oblig, >0), costo(oblig ≥0), stockInicial?(int), stockMinimo?(int) }`.
+`ProductoRequest` (crear): `{ codigoBarras?, nombre(oblig, ≤150), marca?(≤100), categoriaId(oblig), proveedorId?, unidad(oblig), tarifaIva(oblig), precioVenta(oblig, >0), costo?(≥0), stockInicial?(int), stockMinimo?(int) }`. El valor inicial de `costo` por defecto es cero. Al editar, omitir `precioVenta` o `costo` conserva el valor actual.
+
+El stock inicial positivo genera un movimiento `STOCK_INICIAL` en la misma transacción del alta (RN-20 y RN-21). Cuando se omite o es cero, el producto queda en cero sin movimiento. Una cantidad negativa o un stock positivo para `SERVICIO` devuelve `400` (RN-19 y RN-24).
 
 - `unidad` ∈ `UNIDAD|PAQUETE|RESMA|CAJA|PLIEGO|METRO|SERVICIO` (RN-18). **Invalid → 500 hoy (D-C6)**.
 - `tarifaIva` acepta `19|5|0|EXCLUIDO` (o los nombres `IVA_19`…). Desconocido ⇒ `EXCLUIDO`.
@@ -103,16 +104,16 @@ Adm. inicial (D-4): se crea al arrancar si la tabla está vacía, desde `ADMIN_I
 
 `ProductoDto`: `{ id, codigoBarras, nombre, marca, categoriaId, categoriaNombre, proveedorId, proveedorNombre, unidad, tarifaIva, precioVenta, costo, stock, stockMinimo, activo }`. **`tarifaIva` sale como `"19"`, `"5"`, `"0"`, `"EXCLUIDO"`.** Todos los campos con dinero son enteros COP.
 
+**RN-44.** `costo` solo aparece para `ADMIN`, incluidas las respuestas de escritura. `BODEGUERO` puede asignar el precio inicial y editar los datos de catálogo. En una edición, un precio distinto al vigente devuelve `403` y revierte toda la solicitud. Si `BODEGUERO` envía `costo`, se ignora tanto en la creación como en la edición.
+
 | Método y ruta | Cuerpo | Salida | Notas |
 |---|---|---|---|
 | `GET /api/producto` | — | `ProductoDto[]` | solo activos, ordenados por nombre |
-| `GET /api/producto?` | `GET /api/producto/codigo/{codigo}` | `ProductoDto` | por código normalizado; `404` si no existe |
+| `GET /api/producto/codigo/{codigo}` | — | `ProductoDto` | por código normalizado; `404` si no existe |
 | `GET /api/producto/buscar?q={texto}` | — | `ProductoDto[]` | búsqueda por nombre parecido (unaccent + pg_trgm); «lapiz» encuentra «Lápiz» |
-
-  > (las dos GET anteriores no llevan cuerpo, van en la URL)
-
 | `POST /api/producto` | `ProductoRequest` | `ProductoDto` | `200` |
-| `PUT /api/producto/{id}/precio` | `{ "precioVenta": 4500 }` | `ProductoDto` | registra historial de precios si cambia. `precioVenta` faltante/e inválido → **500 hoy (D-C6)** |
+| `PUT /api/producto/{id}/precio` | `{ "precioVenta": 4500 }` | `ProductoDto` | solo `ADMIN`, registra historial de precios si cambia. Precio faltante o inválido → `400` |
+| `PUT /api/producto/{id}` | `ProductoRequest` con `precioVenta` y `costo` opcionales | `ProductoDto` | `ADMIN` o `BODEGUERO`, según RN-44 |
 
 ### 4.7 Inventario — `/api/inventario`
 
@@ -123,6 +124,10 @@ Adm. inicial (D-4): se crea al arrancar si la tabla está vacía, desde `ADMIN_I
 
 Cada ajuste genera movimiento de kárdex (RN-21, RN-20). `cantidad` no-entero → `500` hoy (D-C6).
 
+`POST /api/inventario/compras` y `GET /api/inventario/compras/{id}` están disponibles para `ADMIN` y `BODEGUERO`. El registro sigue recibiendo `detalle[].costoUnitario`. La respuesta solo incluye ese campo para `ADMIN` (RN-44).
+
+Las compras que comparten un producto actualizan su saldo y costo promedio en orden transaccional. Cada línea usa el saldo y costo vigentes después de las entradas anteriores, aplica el redondeo al peso y registra su propio movimiento `ENTRADA_COMPRA` (RN-20 y RN-23).
+
 ### 4.8 Catálogo externo — `/api/catalogo` (RN-16)
 
 | Método y ruta | Salida |
@@ -131,6 +136,18 @@ Cada ajuste genera movimiento de kárdex (RN-21, RN-20). `cantidad` no-entero �
 
 El código se normaliza en el backend; se envía tal como se leyó. Fallo del proveedor externo = fallo **suave** (RN-16).
 
+### 4.9 Confirmación de venta — `POST /api/venta`
+
+Acceso para `ADMIN` y `CAJERO`. El cuerpo admite `autorizacionDescuento?: { usuario, clave }`, junto a `cajaId?`, `clienteId?`, `descuentoTotal?`, `items` y `pagos`.
+
+- El backend suma el descuento global y los descuentos de línea y aplica el límite configurado (RN-33, RF-22, D-6). Si se supera, requiere credenciales válidas de un `ADMIN` activo para ese cobro. El ID de administrador enviado por el cliente no sirve como autorización.
+- Si faltan credenciales, devuelve `400` y `codigo: "AUTORIZACION_DESCUENTO_REQUERIDA"`. Si no son válidas o la cuenta no puede autorizar, devuelve `400` y `codigo: "AUTORIZACION_DESCUENTO_INVALIDA"`. Estos rechazos dejan la venta, el stock y el consecutivo intactos.
+- Al confirmar, `VentaDto.descuentoAutorizadoPor` contiene el ID obtenido por el servidor cuando hubo autorización. `usuario` y `clave` se usan para esta validación y no se guardan ni se incluyen en la respuesta. La sesión conserva al cajero como autor de la venta.
+
+### 4.10 Costos en reportes (RN-44)
+
+Los reportes de utilidad y valor de inventario son exclusivos de `ADMIN`, incluidas sus exportaciones disponibles. Las consultas y exportaciones de pedido por proveedor y productos sin movimiento siguen disponibles para los demás roles, con las columnas de costo y valor omitidas.
+
 ## 5. Roles y permisos (reglas actuales de `SecurityConfig`)
 
 | Recurso | Acceso |
@@ -138,11 +155,12 @@ El código se normaliza en el backend; se envía tal como se leyó. Fallo del pr
 | `/`, `/index.html`, `/login.html`, `/favicon.ico`, `/error`, `/css&#47;**`, `/js&#47;**`, `/sonidos&#47;**`, `/images&#47;**`, `/api/auth/login`, `/api/auth/logout` | público |
 | `/api/usuario/**`, `/api/configuracion/**`, `/api/auditoria/**` | **solo ADMIN** |
 | POST/PUT/DELETE `/api/categoria/**` y `/api/proveedor/**` | **solo ADMIN** |
-| GET `/api/categoria/**`, GET `/api/proveedor/**`, `/api/producto/**`, `/api/inventario/**`, `/api/catalogo/**`, `/api/auth/sesion` | cualquier rol **autenticado** (D-C4) |
+| GET `/api/categoria/**`, GET `/api/proveedor/**`, GET `/api/producto/**`, `/api/catalogo/**`, `/api/auth/sesion` | cualquier rol **autenticado** |
+| `/api/inventario/**` | **ADMIN** o **BODEGUERO** |
 
-## 6. Pendientes (fases 3–5 del plan; no implementados aún)
+## 6. Endpoints pendientes de esta referencia
 
-No existen controllers para: ventas y caja (`cajas`, `ventas`, `ventas/calcular`, `autorizaciones`, `clientes`, tirilla, anulación), compras y kárdex (GET), conteo físico, historial de precios (GET), `auditoria` (hay regla en `SecurityConfig` pero no controller), reportes y panel. **No diseñar el frontend contra RUTAS inventadas**: cuando el backend las construya se agregan a este contrato. El documento `docs/integracion-api.md` describe cómo se espera que se comporten (p. ej. `POST /api/ventas/calcular` con `Idempotency-Key`), pero eso aún no es contrato.
+Quedan sin implementar la vista previa de totales (`POST /api/ventas/calcular`), la consulta del historial de precios y una API de auditoría. La sección 4 documenta los flujos de esta revisión. El documento `docs/integracion-api.md` también describe propuestas que requieren conciliarse con la API actual.
 
 ## 7. Notas de implementación para `api/cliente.ts`
 
@@ -151,4 +169,4 @@ No existen controllers para: ventas y caja (`cajas`, `ventas`, `ventas/calcular`
 3. Sesión vigente se consulta con `GET /api/auth/sesion` (D-C3).
 4. `401` (sin cuerpo) ⇒ cerrar estado de sesión y volver a `/login`.
 5. `403` ⇒ mostrar «No tienes permiso» sin tratarlo como falla.
-6. Traducción de errores: mientras no exista `codigo` (D-C1), los mensajes se toman de `mensaje` (el backend ya los da en español).
+6. Mostrar `mensaje` en español y usar `codigo` cuando el cliente deba reaccionar a la autorización de un descuento.

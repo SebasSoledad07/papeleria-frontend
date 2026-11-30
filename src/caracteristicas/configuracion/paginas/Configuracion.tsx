@@ -18,6 +18,10 @@ import { Input } from "@/componentes/ui/input"
 import { useConfiguracion } from "@/caracteristicas/configuracion/hooks/useConfiguracion"
 import { useGuardarConfiguracion } from "@/caracteristicas/configuracion/hooks/useGuardarConfiguracion"
 
+function etiquetaConfiguracion(descripcion: string) {
+  return descripcion.replace(/\s*\((?:RNF?|RF)-\d+(?:\s*(?:,|\/|a)\s*(?:RNF?|RF)-\d+)*\)/g, "").trim()
+}
+
 function ConfiguracionForma({ configuracion }: { configuracion: Configuracion[] }) {
   const guardar = useGuardarConfiguracion()
   const [valores, setValores] = useState<Record<string, string>>(() =>
@@ -56,7 +60,7 @@ function ConfiguracionForma({ configuracion }: { configuracion: Configuracion[] 
         </CardHeader>
         <CardContent className="grid gap-5 py-5">
           {configuracion.map((item) => (
-            <Campo key={item.clave} etiqueta={item.descripcion} htmlPara={item.clave}>
+            <Campo key={item.clave} etiqueta={etiquetaConfiguracion(item.descripcion)} htmlPara={item.clave}>
               <Input
                 id={item.clave}
                 value={valores[item.clave] ?? ""}
@@ -98,7 +102,7 @@ export function Configuracion() {
     <div className="space-y-6">
       <PaginaTitulo
         titulo="Configuración"
-        descripcion="Parámetros generales del negocio: nombre y fecha de la empresa."
+        descripcion="Ajusta los datos del negocio, el inventario y los descuentos."
       />
       {consulta.isError ? (
         <AvisoError error={consulta.error} />

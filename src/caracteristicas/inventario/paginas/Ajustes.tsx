@@ -75,7 +75,7 @@ export function Ajustes() {
     <div className="space-y-6">
       <PaginaTitulo
         titulo="Ajuste de inventario"
-        descripcion="Corrige el stock por conteo, daño, pérdida o vencimiento (RF-16)."
+        descripcion="Corrige el stock por conteo, daño, pérdida o vencimiento."
       />
       {mutacion.isError ? <AvisoError error={mutacion.error} /> : null}
       {aviso ? (

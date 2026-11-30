@@ -255,7 +255,7 @@ export function Productos() {
                 </TableCell>
                 {esAdmin ? (
                   <TableCell className="hidden text-right tabular-nums md:table-cell">
-                    {formatearDinero(producto.costo)}
+                    {producto.costo == null ? "—" : formatearDinero(producto.costo)}
                   </TableCell>
                 ) : null}
                 {puedeEditar ? (
@@ -306,7 +306,7 @@ export function Productos() {
               <DialogTitle>Inactivar producto</DialogTitle>
               <DialogDescription>
                 «{inactivar.nombre}» se ocultará del catálogo de venta y del
-                listado (RF-07, RN-17).
+                listado.
               </DialogDescription>
             </DialogHeader>
             {inactivarMutation.isError ? (
@@ -322,9 +322,9 @@ export function Productos() {
                 variant="destructive"
                 disabled={inactivarMutation.isPending}
                 onClick={() => {
-                  void inactivarMutation
-                    .mutateAsync(inactivar.id)
-                    .then(() => setInactivar(null))
+                  inactivarMutation.mutate(inactivar.id, {
+                    onSuccess: () => setInactivar(null),
+                  })
                 }}
               >
                 {inactivarMutation.isPending ? (

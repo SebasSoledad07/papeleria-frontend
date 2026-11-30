@@ -71,7 +71,7 @@ export function reiniciarCatalogo() {
   siguienteId = 3
 }
 
-function aProducto(entrada: EntradaProducto, codigoBarras: string): Producto {
+function aProducto(entrada: EntradaProducto, codigoBarras: string, anterior?: Producto): Producto {
   const categoria = categoriasEjemplo.find(
     (c) => c.id === entrada.categoriaId,
   )
@@ -89,8 +89,8 @@ function aProducto(entrada: EntradaProducto, codigoBarras: string): Producto {
     proveedorNombre: proveedor?.razonSocial ?? null,
     unidad: entrada.unidad,
     tarifaIva: entrada.tarifaIva,
-    precioVenta: entrada.precioVenta,
-    costo: entrada.costo,
+    precioVenta: entrada.precioVenta ?? anterior?.precioVenta ?? 0,
+    costo: entrada.costo ?? anterior?.costo,
     stock: entrada.stockInicial ?? 0,
     stockMinimo: entrada.stockMinimo ?? null,
     activo: true,
@@ -152,11 +152,10 @@ export const handlers = [
     if (!encontrado) return new HttpResponse(null, { status: 404 })
     const actualizado = {
       ...encontrado,
-      ...aProducto(entrada, entrada.codigoBarras || encontrado.codigoBarras),
+      ...aProducto(entrada, entrada.codigoBarras || encontrado.codigoBarras, encontrado),
       id,
       activo: encontrado.activo,
     }
-    actualizado.costo = entrada.costo
     const indice = catalogoProductos.indexOf(encontrado)
     catalogoProductos[indice] = actualizado
     return HttpResponse.json(actualizado)

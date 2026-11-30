@@ -58,7 +58,7 @@ export function Compras() {
             nombre: producto.nombre,
             codigoBarras: producto.codigoBarras,
             cantidad: 1,
-            costoUnitario: String(producto.costo ?? 0),
+            costoUnitario: String(producto.costo ?? ""),
           },
         ]
       })
@@ -93,6 +93,10 @@ export function Compras() {
 
   async function guardar() {
     if (!proveedorId || !numeroFactura.trim() || lineas.length === 0) return
+    if (lineas.some((linea) => linea.costoUnitario === "")) {
+      setAviso("Escribe el costo unitario de cada producto según la factura.")
+      return
+    }
     const entrada: EntradaCompra = {
       proveedorId: Number(proveedorId),
       numeroFactura: numeroFactura.trim(),
@@ -100,7 +104,7 @@ export function Compras() {
       detalle: lineas.map((l) => ({
         productoId: l.productoId,
         cantidad: l.cantidad,
-        costoUnitario: Number(l.costoUnitario) || 0,
+        costoUnitario: Number(l.costoUnitario),
       })),
     }
     try {

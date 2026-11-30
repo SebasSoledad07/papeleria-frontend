@@ -44,7 +44,7 @@ export function Reportes() {
     <div className="space-y-6">
       <PaginaTitulo
         titulo="Reportes"
-        descripcion="Consulta y exporta la información del negocio (RF-30 a RF-41)."
+        descripcion="Consulta y exporta la información del negocio."
       />
       <div className="space-y-6">
         {grupos

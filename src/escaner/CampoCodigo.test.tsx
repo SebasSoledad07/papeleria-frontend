@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 import { CampoCodigo } from "./CampoCodigo"
@@ -45,6 +45,14 @@ describe("generarCodigoInterno (RN-15)", () => {
 })
 
 describe("CampoCodigo", () => {
+  it("recupera el foco aunque haya una notificación abierta (RNF-05)", async () => {
+    render(<><CampoCodigo /><div role="dialog" aria-modal="false">Producto agregado.</div></>)
+    const campo = screen.getByRole("textbox")
+    expect(campo).toHaveFocus()
+    campo.blur()
+    await waitFor(() => expect(campo).toHaveFocus())
+  })
+
   it("entrega un código de barras al presionar Enter", async () => {
     const onCodigo = vi.fn()
     const onTexto = vi.fn()
@@ -70,13 +78,18 @@ describe("CampoCodigo", () => {
     expect(onCodigo).not.toHaveBeenCalled()
   })
 
-  it("ignora un valor de una sola letra", async () => {
+  it("conserva solo los dígitos cuando el campo es exclusivo para códigos", async () => {
     const onCodigo = vi.fn()
     const usuario = userEvent.setup()
     render(<CampoCodigo onCodigo={onCodigo} />)
 
-    await usuario.type(screen.getByRole("textbox"), "a{Enter}")
+    const campo = screen.getByRole("textbox")
+    await usuario.type(campo, "a{Enter}")
 
     expect(onCodigo).not.toHaveBeenCalled()
+    await usuario.type(campo, "a00123456z")
+    expect(campo).toHaveValue("00123456")
+    await usuario.keyboard("{Enter}")
+    expect(onCodigo).toHaveBeenCalledWith("00123456")
   })
 })

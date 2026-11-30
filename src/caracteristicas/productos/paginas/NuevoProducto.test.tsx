@@ -5,6 +5,7 @@ import { http, HttpResponse } from "msw"
 import { MemoryRouter } from "react-router-dom"
 import { beforeEach, describe, expect, it } from "vitest"
 import type { Producto } from "@/api/tipos"
+import { Notificaciones } from "@/componentes/comunes/Notificaciones"
 import { reiniciarCatalogo } from "@/pruebas/mocks/handlers"
 import { servidor } from "@/pruebas/mocks/servidor"
 import { NuevoProducto } from "./NuevoProducto"
@@ -40,9 +41,11 @@ function renderNuevoProducto() {
   })
   return render(
     <QueryClientProvider client={cliente}>
-      <MemoryRouter>
-        <NuevoProducto />
-      </MemoryRouter>
+      <Notificaciones>
+        <MemoryRouter>
+          <NuevoProducto />
+        </MemoryRouter>
+      </Notificaciones>
     </QueryClientProvider>,
   )
 }
@@ -81,7 +84,7 @@ describe("NuevoProducto", () => {
     expect(within(dialogo).getByText("Nuevo producto")).toBeInTheDocument()
     expect(
       within(dialogo).getByText(
-        "Datos sugeridos del catálogo externo: revísalos y completa el precio (RN-16).",
+        "Revisa los datos sugeridos por el catálogo y completa el precio.",
       ),
     ).toBeInTheDocument()
     expect(within(dialogo).getByLabelText("Código de barras")).toHaveValue(
@@ -121,8 +124,38 @@ describe("NuevoProducto", () => {
 
     await waitFor(() => expect(reactivado).toBe(true))
     await waitFor(() => {
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+      expect(screen.queryByRole("dialog", { name: "Editar producto" })).not.toBeInTheDocument()
     })
+    expect(await screen.findByText("Producto reactivado.")).toBeVisible()
+  })
+
+  it("muestra el rechazo del alta y confirma el producto cuando el servidor lo guarda", async () => {
+    let intentos = 0
+    servidor.use(http.post("/api/producto", () => {
+      intentos++
+      if (intentos === 1) return HttpResponse.json({ mensaje: "No se pudo guardar todavía." }, { status: 400 })
+      return HttpResponse.json({ ...productoEsperado(), id: 9, nombre: "Borrador tinto" })
+    }))
+    const usuario = userEvent.setup()
+    renderNuevoProducto()
+
+    await escanear(usuario, "8807654321098")
+    const dialogo = within(await screen.findByRole("dialog", { name: "Nuevo producto" }))
+    await usuario.selectOptions(dialogo.getByLabelText("Categoría"), "Cuadernos")
+    await usuario.type(dialogo.getByLabelText("Precio de venta (IVA incluido)"), "1000")
+    await usuario.type(await dialogo.findByLabelText("Costo"), "500")
+    await usuario.click(dialogo.getByRole("button", { name: "Guardar" }))
+    expect(await dialogo.findByRole("alert")).toHaveTextContent("No se pudo guardar todavía.")
+    expect(screen.queryByText("Producto agregado.")).not.toBeInTheDocument()
+
+    await usuario.click(dialogo.getByRole("button", { name: "Guardar" }))
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Nuevo producto" })).not.toBeInTheDocument())
+    const aviso = within(screen.getByRole("region", { name: "Notificaciones" }))
+    expect(await aviso.findByText("Producto agregado.")).toBeVisible()
+    expect(aviso.getByText("Borrador tinto")).toBeVisible()
+    await usuario.hover(aviso.getByRole("dialog", { name: "Producto agregado." }))
+    await usuario.click(await aviso.findByRole("button", { name: "Cerrar notificación" }))
+    await waitFor(() => expect(aviso.queryByText("Producto agregado.")).not.toBeInTheDocument())
   })
 
   it("no abre un diálogo nuevo tras cerrar el anterior hasta un nuevo escaneo", async () => {

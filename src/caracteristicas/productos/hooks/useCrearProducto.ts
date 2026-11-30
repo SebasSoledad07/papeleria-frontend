@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { notificarExito } from "@/lib/notificaciones"
 import { apiPost } from "@/api/cliente"
 import type { EntradaProducto, Producto } from "@/api/tipos"
 
@@ -8,6 +9,7 @@ export function useCrearProducto() {
   return useMutation({
     mutationFn: (entrada: EntradaProducto) =>
       apiPost<Producto>("/api/producto", entrada),
+    onSuccess: (producto) => notificarExito("Producto agregado.", producto.nombre),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ["productos"] })
       void queryClient.invalidateQueries({ queryKey: ["producto-codigo"] })

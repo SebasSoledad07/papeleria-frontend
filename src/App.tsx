@@ -1,11 +1,14 @@
-import { NavLink, Outlet, useNavigate } from "react-router-dom"
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom"
 import { LogOutIcon, StoreIcon } from "lucide-react"
 import { useSesion } from "@/caracteristicas/autenticacion/hooks/useSesion"
 import { useCerrarSesion } from "@/caracteristicas/autenticacion/hooks/useLogout"
 import { SinConexion } from "@/componentes/comunes/SinConexion"
+import { EnlaceRegreso } from "@/componentes/comunes/EnlaceRegreso"
 import { Button } from "@/componentes/ui/button"
+import { mensajeDeError } from "@/api/errores"
+import { notificarError, notificarExito } from "@/lib/notificaciones"
 import { cn } from "@/lib/utils"
-import { menuPorRol } from "@/rutas/navegacion"
+import { menuPorRol, regresoParaRuta } from "@/rutas/navegacion"
 
 const etiquetasRol: Record<string, string> = {
   ADMIN: "Administrador",
@@ -22,8 +25,14 @@ function BarraLateral() {
   const elementos = menuPorRol(rol)
   const inicial = usuario.trim().charAt(0).toUpperCase() || "U"
 
-  function cerrar() {
-    void cerrarSesion.mutateAsync().finally(() => navegar("/login"))
+  async function cerrar() {
+    try {
+      await cerrarSesion.mutateAsync()
+      notificarExito("Sesión cerrada.")
+      navegar("/login")
+    } catch (error) {
+      notificarError("No se pudo cerrar la sesión.", mensajeDeError(error))
+    }
   }
 
   return (
@@ -98,7 +107,7 @@ function BarraLateral() {
           variant="outline"
           className="w-full justify-start"
           disabled={cerrarSesion.isPending}
-          onClick={cerrar}
+          onClick={() => void cerrar()}
         >
           <LogOutIcon className="size-4" aria-hidden />
           Cerrar sesión
@@ -109,11 +118,20 @@ function BarraLateral() {
 }
 
 export default function App() {
+  const { pathname } = useLocation()
+  const sesion = useSesion()
+  const regreso = regresoParaRuta(pathname, sesion.data?.rol)
+
   return (
     <div className="flex min-h-dvh bg-background">
       <SinConexion />
       <BarraLateral />
       <main className="min-w-0 flex-1 overflow-auto p-6 lg:p-8">
+        {regreso ? (
+          <nav aria-label="Regreso" className="mb-4">
+            <EnlaceRegreso to={regreso.ruta} replace>{regreso.etiqueta}</EnlaceRegreso>
+          </nav>
+        ) : null}
         <Outlet />
       </main>
     </div>

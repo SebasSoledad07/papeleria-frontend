@@ -6,6 +6,7 @@ import { z } from "zod"
 import { mensajeDeError } from "@/api/errores"
 import { useIniciarSesion } from "@/caracteristicas/autenticacion/hooks/useLogin"
 import { Campo } from "@/componentes/comunes/Campo"
+import { EnlaceRegreso } from "@/componentes/comunes/EnlaceRegreso"
 import { Button } from "@/componentes/ui/button"
 import { Input } from "@/componentes/ui/input"
 
@@ -108,6 +109,9 @@ export function Login() {
             </div>
           </div>
 
+          <EnlaceRegreso to="/landing.html" reloadDocument className="mb-6">
+            Volver al inicio
+          </EnlaceRegreso>
           <header className="mb-6 space-y-1.5">
             <h1 className="text-2xl font-semibold">Inicia sesión</h1>
             <p className="text-sm text-muted-foreground">

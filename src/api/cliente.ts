@@ -8,10 +8,10 @@ export type OpcionesPeticion = Omit<RequestInit, "headers"> & {
   headers?: Encabezados
 }
 
-export async function peticionApi<T>(
+async function solicitarApi(
   ruta: string,
   opciones: OpcionesPeticion = {},
-): Promise<T> {
+): Promise<Response> {
   const { headers, ...rest } = opciones
   const esFormData = rest.body instanceof FormData
   let respuesta: Response
@@ -28,10 +28,20 @@ export async function peticionApi<T>(
     throw new ErrorSinConexion()
   }
   if (!respuesta.ok) throw await aProblemaApi(respuesta)
+  return respuesta
+}
+
+export async function peticionApi<T>(ruta: string, opciones?: OpcionesPeticion): Promise<T> {
+  const respuesta = await solicitarApi(ruta, opciones)
   if (respuesta.status === 204) return undefined as T
   const texto = await respuesta.text()
   if (texto.trim() === "") return undefined as T
   return JSON.parse(texto) as T
+}
+
+export async function apiDescargar(ruta: string): Promise<Blob> {
+  const respuesta = await solicitarApi(ruta)
+  return respuesta.blob()
 }
 
 export function apiGet<T>(ruta: string): Promise<T> {

@@ -84,7 +84,7 @@ export interface Producto {
   unidad: Unidad
   tarifaIva: TarifaIva
   precioVenta: number
-  costo: number
+  costo?: number
   stock: number
   stockMinimo: number | null
   activo: boolean
@@ -100,8 +100,8 @@ export interface EntradaProducto {
   proveedorId?: number
   unidad: Unidad
   tarifaIva: TarifaIva
-  precioVenta: number
-  costo: number
+  precioVenta?: number
+  costo?: number
   stockInicial?: number
   stockMinimo?: number
 }
@@ -140,7 +140,7 @@ export interface DetalleCompra {
   codigoBarras: string
   productoNombre: string
   cantidad: number
-  costoUnitario: number
+  costoUnitario?: number
 }
 
 // Entrada de mercancía (RF-14, RN-23).
@@ -264,7 +264,11 @@ export interface EntradaVenta {
   cajaId?: number
   clienteId?: number
   descuentoTotal?: number
-  descuentoAutorizadoPor?: number
   items: ItemVenta[]
   pagos: { medio: string; valor: number }[]
+}
+
+export interface AutorizacionDescuento {
+  usuario: string
+  clave: string
 }
