@@ -16,10 +16,13 @@ export function useEditarProducto() {
     mutationFn: ({ id, entrada }: Params) =>
       apiPut<Producto>(`/api/producto/${id}`, entrada),
     onSuccess: (producto) => notificarExito("Producto actualizado.", producto.nombre),
-    onSettled: (_datos, _error, { id }) => {
-      void queryClient.invalidateQueries({ queryKey: ["productos"] })
-      void queryClient.invalidateQueries({ queryKey: ["producto", id] })
-      void queryClient.invalidateQueries({ queryKey: ["producto-codigo"] })
+    onSettled: async (_datos, _error, { id }) => {
+      // RN-48: refrescar el precio antes de que se pueda reabrir el inactivo para activarlo.
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["productos"] }),
+        queryClient.invalidateQueries({ queryKey: ["producto", id] }),
+        queryClient.invalidateQueries({ queryKey: ["producto-codigo"] }),
+      ])
     },
   })
 }
