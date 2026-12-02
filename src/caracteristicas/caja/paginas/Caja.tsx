@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react"
 import { ShoppingCartIcon } from "lucide-react"
-import type { Caja, EntradaVenta, Producto } from "@/api/tipos"
+import { Link } from "react-router-dom"
+import type { Caja, EntradaVenta, Producto, Venta } from "@/api/tipos"
 import { AvisoError } from "@/componentes/comunes/AvisoError"
 import { PaginaTitulo } from "@/componentes/comunes/PaginaTitulo"
 import { PantallaCarga } from "@/componentes/comunes/PantallaCarga"
@@ -34,7 +35,7 @@ export function Caja() {
   const [pagos, setPagos] = useState<{ medio: string; valor: string }[]>([
     { medio: "EFECTIVO", valor: "" },
   ])
-  const [consecutivo, setConsecutivo] = useState<number | null>(null)
+  const [ventaRegistrada, setVentaRegistrada] = useState<Pick<Venta, "id" | "consecutivo"> | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
 
   async function agregarProducto(codigo: string) {
@@ -123,7 +124,7 @@ export function Caja() {
     }
     try {
       const venta = await confirmar.enviar(entrada, autorizacion)
-      setConsecutivo(venta.consecutivo)
+      setVentaRegistrada({ id: venta.id, consecutivo: venta.consecutivo })
       setCarrito([])
       setDescuentoTotal("")
       setPagos([{ medio: "EFECTIVO", valor: "" }])
@@ -182,10 +183,11 @@ export function Caja() {
       {aviso ? (
         <p role="status" className="text-sm text-muted-foreground">{aviso}</p>
       ) : null}
-      {consecutivo ? (
-        <p role="status" className="text-sm font-medium text-primary">
-          Venta #{consecutivo} registrada.
-        </p>
+      {ventaRegistrada ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-primary">
+          <p role="status" className="font-medium">Venta #{ventaRegistrada.consecutivo} registrada.</p>
+          <Link className="underline underline-offset-4" to={`/ventas/${ventaRegistrada.id}`}>Ver venta</Link>
+        </div>
       ) : null}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
