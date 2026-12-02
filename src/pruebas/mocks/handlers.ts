@@ -1,6 +1,7 @@
 import { http, HttpResponse } from "msw"
 import type {
   Categoria,
+  ConteoSesion,
   EntradaProducto,
   Producto,
   Proveedor,
@@ -64,11 +65,13 @@ export const proveedoresEjemplo: Proveedor[] = [
 // (se usa en beforeEach para no contaminar pruebas entre sí).
 const catalogoProductos: Producto[] = productosEjemplo.map((p) => ({ ...p }))
 let siguienteId = 3
+let sesionConteo: ConteoSesion | undefined
 
 export function reiniciarCatalogo() {
   catalogoProductos.length = 0
   catalogoProductos.push(...productosEjemplo.map((p) => ({ ...p })))
   siguienteId = 3
+  sesionConteo = undefined
 }
 
 function aProducto(entrada: EntradaProducto, codigoBarras: string, anterior?: Producto): Producto {
@@ -231,19 +234,62 @@ export const handlers = [
     if (producto) producto.stock -= body.cantidad
     return new HttpResponse(null, { status: 204 })
   }),
-  http.post("/api/inventario/conteo-fisico", async ({ request }) => {
-    const body = (await request.json()) as {
-      lineas: { productoId: number; cantidadContada: number }[]
+  http.get("/api/inventario/conteo-fisico/sesiones/abierta", () =>
+    sesionConteo?.estado === "ABIERTA"
+      ? HttpResponse.json(sesionConteo)
+      : new HttpResponse(null, { status: 404 }),
+  ),
+  http.post("/api/inventario/conteo-fisico/sesiones", () => {
+    if (sesionConteo?.estado === "ABIERTA") {
+      return HttpResponse.json({ codigo: "CONTEO_YA_ABIERTO" }, { status: 400 })
     }
-    let ajustes = 0
-    for (const linea of body.lineas) {
-      const producto = catalogoProductos.find((p) => p.id === linea.productoId)
-      if (producto && producto.stock !== linea.cantidadContada) {
-        producto.stock = linea.cantidadContada
-        ajustes += 1
-      }
+    sesionConteo = {
+      id: (sesionConteo?.id ?? 0) + 1,
+      estado: "ABIERTA",
+      creadoPor: 1,
+      creadoEn: new Date().toISOString(),
+      cerradoEn: null,
+      aplicadoPor: null,
+      detalles: [],
     }
-    return HttpResponse.json({ ajustesAplicados: ajustes })
+    return HttpResponse.json(sesionConteo, { status: 201 })
+  }),
+  http.post("/api/inventario/conteo-fisico/sesiones/:id/productos/:productoId", async ({ params, request }) => {
+    const producto = catalogoProductos.find((p) => p.id === Number(params.productoId))
+    if (!producto || !sesionConteo || sesionConteo.id !== Number(params.id)) {
+      return new HttpResponse(null, { status: 404 })
+    }
+    const { cantidadContada } = (await request.json()) as { cantidadContada: number }
+    const captura = {
+      productoId: producto.id,
+      cantidadContada,
+      stockAlContar: producto.stock,
+      diferencia: cantidadContada - producto.stock,
+      contadoEn: new Date().toISOString(),
+    }
+    sesionConteo.detalles = [
+      ...sesionConteo.detalles.filter((detalle) => detalle.productoId !== producto.id),
+      captura,
+    ]
+    return HttpResponse.json(captura)
+  }),
+  http.post("/api/inventario/conteo-fisico/sesiones/:id/:accion", ({ params }) => {
+    if (!sesionConteo || sesionConteo.id !== Number(params.id)) {
+      return new HttpResponse(null, { status: 404 })
+    }
+    sesionConteo.cerradoEn = new Date().toISOString()
+    if (params.accion === "cancelar") {
+      sesionConteo.estado = "CANCELADA"
+      return HttpResponse.json(sesionConteo)
+    }
+    const ajustes = sesionConteo.detalles.filter((detalle) => detalle.diferencia !== 0)
+    for (const detalle of ajustes) {
+      const producto = catalogoProductos.find((p) => p.id === detalle.productoId)
+      if (producto) producto.stock += detalle.diferencia
+    }
+    sesionConteo.estado = "APLICADA"
+    sesionConteo.aplicadoPor = 1
+    return HttpResponse.json({ ajustesAplicados: ajustes.length })
   }),
   http.get("/api/caja/abierta", () =>
     HttpResponse.json({

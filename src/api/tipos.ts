@@ -168,9 +168,22 @@ export interface EntradaCompra {
 }
 
 // Línea del conteo físico (RF-18, RN-46).
-export interface LineaConteo {
+export interface ConteoDetalle {
   productoId: number
   cantidadContada: number
+  stockAlContar: number
+  diferencia: number
+  contadoEn: string
+}
+
+export interface ConteoSesion {
+  id: number
+  estado: "ABIERTA" | "APLICADA" | "CANCELADA"
+  creadoPor: number
+  creadoEn: string
+  cerradoEn: string | null
+  aplicadoPor: number | null
+  detalles: ConteoDetalle[]
 }
 
 export interface ConteoFisicoResultado {
