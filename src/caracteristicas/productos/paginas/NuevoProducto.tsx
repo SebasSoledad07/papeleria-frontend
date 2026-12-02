@@ -2,6 +2,7 @@ import { CameraIcon, ScanLineIcon } from "lucide-react"
 import { useMemo, useState } from "react"
 import { ProblemaApi } from "@/api/errores"
 import type { EntradaProducto, Producto } from "@/api/tipos"
+import { useSesion } from "@/caracteristicas/autenticacion"
 import { useCategorias } from "@/caracteristicas/categorias"
 import { AvisoError } from "@/componentes/comunes/AvisoError"
 import { PaginaTitulo } from "@/componentes/comunes/PaginaTitulo"
@@ -9,6 +10,7 @@ import { Button } from "@/componentes/ui/button"
 import { CamaraEscaner, CampoCodigo, FotoEscaner } from "@/escaner"
 import { ProductoDialogo } from "../componentes/ProductoDialogo"
 import { useProductoPorCodigo } from "../hooks/useProductoPorCodigo"
+import { useProductosInactivos } from "../hooks/useProductos"
 import { useSugerencia } from "../hooks/useSugerencia"
 
 function esNoEncontrado(error: unknown): boolean {
@@ -37,19 +39,25 @@ export function NuevoProducto() {
   const [descartado, setDescartado] = useState<string | null>(null)
 
   const categorias = useCategorias()
+  const sesion = useSesion()
   const busqueda = useProductoPorCodigo(codigo)
   const noRegistrado =
     busqueda.isError && esNoEncontrado(busqueda.error) && codigo !== null
-  const sugerencia = useSugerencia(codigo, noRegistrado)
+  // RN-17 y RN-48: la búsqueda por código solo entrega activos.
+  const buscarInactivo = noRegistrado && sesion.data?.rol === "ADMIN"
+  const inactivos = useProductosInactivos(buscarInactivo)
+  const inactivo = buscarInactivo ? inactivos.data?.find((p) => p.codigoBarras === codigo) : undefined
+  const buscarSugerencia = noRegistrado && sesion.isSuccess &&
+    (!buscarInactivo || (inactivos.isSuccess && !inactivo))
+  const sugerencia = useSugerencia(codigo, buscarSugerencia)
 
-  const encontrado = busqueda.isSuccess ? busqueda.data : undefined
-  const sugerido = sugerencia.isSuccess ? sugerencia.data : undefined
+  const encontrado = busqueda.isSuccess ? busqueda.data : inactivo
+  const sugerido = buscarSugerencia && sugerencia.isSuccess ? sugerencia.data : undefined
+  const esAdmin = sesion.data?.rol === "ADMIN"
 
   const dialogo = useMemo<Dialogo | null>(() => {
     if (codigo === null || codigo === descartado) return null
     if (encontrado) {
-      // El código ya está registrado (esté activo o no, RN-13): se abre la
-      // edición y así se puede reactivar un producto inactivo (RN-17).
       return {
         producto: encontrado,
         aviso: encontrado.activo
@@ -70,12 +78,13 @@ export function NuevoProducto() {
           marca: sugerido.marca ?? undefined,
           categoriaId: categoria?.id,
         },
-        aviso:
-          "Revisa los datos sugeridos por el catálogo y completa el precio.",
+        aviso: esAdmin
+          ? "Revisa los datos sugeridos por el catálogo y completa el precio."
+          : "Revisa los datos sugeridos por el catálogo. El producto quedará pendiente de precio y activación.",
       }
     }
     return null
-  }, [codigo, descartado, encontrado, sugerido, categorias.data])
+  }, [codigo, descartado, encontrado, sugerido, categorias.data, esAdmin])
 
   function manejarCodigo(leido: string) {
     setDescartado(null)
@@ -91,9 +100,10 @@ export function NuevoProducto() {
     codigo !== null &&
     dialogo === null &&
     (busqueda.isFetching ||
-      (noRegistrado && sugerencia.isFetching) ||
+      (buscarInactivo && inactivos.isPending) ||
       busqueda.isPending ||
-      (noRegistrado && sugerencia.isPending))
+      (noRegistrado && sesion.isPending) ||
+      (buscarSugerencia && sugerencia.isPending))
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -142,7 +152,8 @@ export function NuevoProducto() {
         {busqueda.isError && !noRegistrado ? (
           <AvisoError error={busqueda.error} />
         ) : null}
-        {noRegistrado && sugerencia.isError ? (
+        {buscarInactivo && inactivos.isError ? <AvisoError error={inactivos.error} /> : null}
+        {buscarSugerencia && sugerencia.isError ? (
           <AvisoError error={sugerencia.error} />
         ) : null}
       </section>

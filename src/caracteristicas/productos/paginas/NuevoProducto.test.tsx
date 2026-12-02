@@ -101,8 +101,9 @@ describe("NuevoProducto", () => {
     let reactivado = false
     servidor.use(
       http.get("/api/producto/codigo/:codigo", () =>
-        HttpResponse.json(productoInactivo),
+        new HttpResponse(null, { status: 404 }),
       ),
+      http.get("/api/producto/inactivos", () => HttpResponse.json([productoInactivo])),
       http.put("/api/producto/1/activar", () => {
         reactivado = true
         return HttpResponse.json({ ...productoInactivo, activo: true })

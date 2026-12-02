@@ -9,7 +9,10 @@ export function useCrearProducto() {
   return useMutation({
     mutationFn: (entrada: EntradaProducto) =>
       apiPost<Producto>("/api/producto", entrada),
-    onSuccess: (producto) => notificarExito("Producto agregado.", producto.nombre),
+    onSuccess: (producto) => notificarExito(
+      producto.activo ? "Producto agregado." : "Producto pendiente de precio y activación.",
+      producto.nombre,
+    ),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ["productos"] })
       void queryClient.invalidateQueries({ queryKey: ["producto-codigo"] })

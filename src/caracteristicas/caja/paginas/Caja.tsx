@@ -42,6 +42,11 @@ export function Caja() {
       const producto = await apiGet<Producto>(
         `/api/producto/codigo/${encodeURIComponent(codigo)}`,
       )
+      const { precioVenta } = producto
+      if (precioVenta == null) {
+        setAviso("El producto está pendiente de precio.")
+        return
+      }
       setCarrito((actuales) => {
         const existe = actuales.find((l) => l.productoId === producto.id)
         if (existe) {
@@ -57,7 +62,7 @@ export function Caja() {
             productoId: producto.id,
             nombre: producto.nombre,
             cantidad: 1,
-            precioVenta: producto.precioVenta,
+            precioVenta,
           },
         ]
       })

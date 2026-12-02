@@ -32,7 +32,7 @@ import { cn } from "@/lib/utils"
 import { InsigniaStock } from "../componentes/InsigniaStock"
 import { ProductoDialogo } from "../componentes/ProductoDialogo"
 import { useInactivarProducto } from "../hooks/useInactivarProducto"
-import { useProductos } from "../hooks/useProductos"
+import { useProductos, useProductosInactivos } from "../hooks/useProductos"
 
 const ESTADOS = [
   { valor: "", etiqueta: "Todos" },
@@ -54,6 +54,7 @@ export function Productos() {
   const [estado, setEstado] = useState<EstadoFiltro>("")
   const [editando, setEditando] = useState<Producto | null>(null)
   const [inactivar, setInactivar] = useState<Producto | null>(null)
+  const [verInactivos, setVerInactivos] = useState(false)
 
   useEffect(() => {
     const temporizador = window.setTimeout(() => setTextoBuscado(texto), 300)
@@ -65,14 +66,22 @@ export function Productos() {
   const proveedores = useProveedores()
   const sesion = useSesion()
   const esAdmin = sesion.data?.rol === "ADMIN"
+  const mostrandoInactivos = esAdmin && verInactivos
+  const inactivos = useProductosInactivos(mostrandoInactivos)
+  const listado = mostrandoInactivos ? inactivos : productos
   // Escribir productos es ADMIN | BODEGUERO (matriz de SecurityConfig).
   const puedeEditar =
     sesion.data?.rol === "ADMIN" || sesion.data?.rol === "BODEGUERO"
   const inactivarMutation = useInactivarProducto()
 
   const visibles = useMemo(() => {
-    const lista = productos.data ?? []
+    const lista = listado.data ?? []
+    const filtro = textoBuscado.trim().toLocaleLowerCase("es-CO")
     return lista.filter((producto) => {
+      if (mostrandoInactivos && filtro &&
+        ![producto.nombre, producto.codigoBarras, producto.marca].some(
+          (campo) => campo?.toLocaleLowerCase("es-CO").includes(filtro),
+        )) return false
       if (categoriaId && String(producto.categoriaId) !== categoriaId) {
         return false
       }
@@ -93,7 +102,7 @@ export function Productos() {
       if (estado === "disponible" && producto.stock <= 0) return false
       return true
     })
-  }, [productos.data, categoriaId, proveedorId, estado])
+  }, [listado.data, mostrandoInactivos, textoBuscado, categoriaId, proveedorId, estado])
 
   return (
     <div className="space-y-6">
@@ -111,6 +120,16 @@ export function Productos() {
       />
 
       <div className="rounded-xl border bg-card/60 p-3">
+        {esAdmin ? (
+          <div className="mb-3 flex gap-2">
+            <Button variant="outline" aria-pressed={!verInactivos} onClick={() => setVerInactivos(false)}>
+              Activos
+            </Button>
+            <Button variant="outline" aria-pressed={verInactivos} onClick={() => setVerInactivos(true)}>
+              Inactivos
+            </Button>
+          </div>
+        ) : null}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))]">
           <div className="relative">
             <SearchIcon
@@ -170,10 +189,10 @@ export function Productos() {
         </div>
       </div>
 
-      {productos.isPending ? (
+      {listado.isPending ? (
         <PantallaCarga />
-      ) : productos.isError ? (
-        <AvisoError error={productos.error} />
+      ) : listado.isError ? (
+        <AvisoError error={listado.error} />
       ) : visibles.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed bg-card/40 p-10 text-center">
           <div className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
@@ -182,7 +201,7 @@ export function Productos() {
           <p className="max-w-sm text-sm text-muted-foreground">
             {textoBuscado || categoriaId || proveedorId || estado
               ? "No se encontraron productos con esos criterios."
-              : "Aún no hay productos registrados."}
+              : mostrandoInactivos ? "No hay productos inactivos." : "Aún no hay productos registrados."}
           </p>
           {puedeEditar ? (
             <Link
@@ -242,7 +261,7 @@ export function Productos() {
                   {producto.proveedorNombre ?? "—"}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
-                  {formatearDinero(producto.precioVenta)}
+                  {producto.precioVenta == null ? "Pendiente de precio" : formatearDinero(producto.precioVenta)}
                 </TableCell>
                 <TableCell className="text-right">
                   <div className="flex items-center justify-end gap-2">
@@ -276,7 +295,7 @@ export function Productos() {
                         <PencilIcon className="size-3.5" aria-hidden />
                         Editar
                       </Button>
-                      <Button
+                      {producto.activo ? <Button
                         variant="ghost"
                         size="sm"
                         aria-label={`Inactivar ${producto.nombre}`}
@@ -285,7 +304,7 @@ export function Productos() {
                       >
                         <BanIcon className="size-3.5" aria-hidden />
                         Inactivar
-                      </Button>
+                      </Button> : null}
                     </div>
                   </TableCell>
                 ) : null}

@@ -153,7 +153,7 @@ describe("ProductoDialogo", () => {
     expect(cuerpoEnviado).not.toHaveProperty("stockInicial")
   })
 
-  it("oculta el costo al bodeguero y registra 0 en la creación (D-9)", async () => {
+  it("crea un producto pendiente sin precio ni costo como bodeguero (RN-44, RN-48)", async () => {
     responderSesion("BODEGUERO")
     const usuario = userEvent.setup()
     capturar("/api/producto")
@@ -162,16 +162,15 @@ describe("ProductoDialogo", () => {
     expect(screen.queryByLabelText("Costo")).not.toBeInTheDocument()
     await usuario.type(screen.getByLabelText("Nombre"), "Resma carta")
     await usuario.selectOptions(screen.getByLabelText("Categoría"), "Cuadernos")
-    await usuario.type(
-      screen.getByLabelText("Precio de venta (IVA incluido)"),
-      "12000",
-    )
+    expect(screen.queryByLabelText("Precio de venta (IVA incluido)")).not.toBeInTheDocument()
     await usuario.click(screen.getByRole("button", { name: "Guardar" }))
 
     await waitFor(() => {
       expect(cuerpoEnviado).toEqual(
-        expect.objectContaining({ nombre: "Resma carta", costo: 0 }),
+        expect.objectContaining({ nombre: "Resma carta" }),
       )
+      expect(cuerpoEnviado).not.toHaveProperty("precioVenta")
+      expect(cuerpoEnviado).not.toHaveProperty("costo")
     })
   })
 
@@ -182,7 +181,8 @@ describe("ProductoDialogo", () => {
     renderDialogo({ producto: productoEjemplo })
 
     expect(screen.queryByLabelText("Costo")).not.toBeInTheDocument()
-    expect(screen.getByLabelText("Precio de venta (IVA incluido)")).toBeDisabled()
+    expect(screen.queryByLabelText("Precio de venta (IVA incluido)")).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole("button", { name: "Guardar" })).toBeEnabled())
     await usuario.click(screen.getByRole("button", { name: "Guardar" }))
 
     await waitFor(() => {
@@ -200,7 +200,6 @@ describe("ProductoDialogo", () => {
 
     await usuario.type(screen.getByLabelText("Nombre"), "Fotocopia")
     await usuario.selectOptions(screen.getByLabelText("Categoría"), "Cuadernos")
-    await usuario.type(screen.getByLabelText("Precio de venta (IVA incluido)"), "500")
     await usuario.type(screen.getByLabelText("Stock inicial"), "5")
     await usuario.selectOptions(screen.getByLabelText("Unidad"), "SERVICIO")
     expect(screen.queryByLabelText("Stock inicial")).not.toBeInTheDocument()

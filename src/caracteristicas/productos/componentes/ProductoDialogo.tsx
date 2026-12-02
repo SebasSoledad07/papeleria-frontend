@@ -60,7 +60,7 @@ interface Props {
   onCerrar: () => void
 }
 
-function generarEsquema(esAdmin: boolean) {
+function generarEsquema(esAdmin: boolean, precioOpcional: boolean) {
   return z.object({
     codigoBarras: z.string().trim().regex(/^\d*$/, "Escribe solo números.").max(13, "Máximo 13 dígitos."),
     nombre: z
@@ -73,12 +73,12 @@ function generarEsquema(esAdmin: boolean) {
     proveedorId: z.string(),
     unidad: z.string().min(1, "Elige la unidad."),
     tarifaIva: z.string().min(1, "Elige la tarifa de IVA."),
-    // PRECIO <= 0 bloquea (RN-05); se calcula en local el subtotal sin
-    // descuentos, el resto lo decide el servidor.
-    precioVenta: z
-      .string()
-      .regex(/^\d+$/, "Escribe el precio de venta.")
-      .refine((valor) => Number(valor) > 0, "El precio debe ser mayor a cero."),
+    // RN-05, RN-48: un inactivo puede conservar su precio pendiente.
+    precioVenta: z.string().refine(
+      (valor) => !esAdmin || (precioOpcional && valor === "") ||
+        (/^\d{1,12}$/.test(valor) && Number(valor) > 0),
+      "Escribe un precio mayor a cero en pesos enteros, de hasta 12 dígitos.",
+    ),
     costo: z
       .string()
       .regex(esAdmin ? /^\d+$/ : /^\d*$/, esAdmin ? "Escribe el costo." : "Solo números."),
@@ -100,7 +100,7 @@ export function ProductoDialogo({ producto, aviso, porDefecto, onCerrar }: Props
   const mutacion = producto ? editar : crear
   const [confirmarPrecio, setConfirmarPrecio] = useState<DatosEsquema | null>(null)
 
-  const esquema = generarEsquema(esAdmin)
+  const esquema = generarEsquema(esAdmin, producto?.precioVenta === null)
 
   const {
     register,
@@ -122,7 +122,7 @@ export function ProductoDialogo({ producto, aviso, porDefecto, onCerrar }: Props
       proveedorId: producto ? String(producto.proveedorId ?? "") : "",
       unidad: producto?.unidad ?? "UNIDAD",
       tarifaIva: producto?.tarifaIva ?? "19",
-      precioVenta: producto ? String(producto.precioVenta) : "",
+      precioVenta: producto?.precioVenta == null ? "" : String(producto.precioVenta),
       costo: producto?.costo == null ? "" : String(producto.costo),
       stockInicial: "",
       stockMinimo: producto?.stockMinimo != null ? String(producto.stockMinimo) : "",
@@ -152,10 +152,9 @@ export function ProductoDialogo({ producto, aviso, porDefecto, onCerrar }: Props
       unidad: datos.unidad as Unidad,
       tarifaIva: datos.tarifaIva as TarifaIva,
     }
-    // RN-44: bodega conserva el precio y el costo vigentes al editar el catálogo.
-    if (esAdmin || !producto) entrada.precioVenta = Number(datos.precioVenta)
+    // RN-44 y RN-48: bodega crea pendientes y edita únicamente el catálogo.
+    if (esAdmin && datos.precioVenta) entrada.precioVenta = Number(datos.precioVenta)
     if (esAdmin) entrada.costo = Number(datos.costo)
-    else if (!producto) entrada.costo = 0
     if (!producto && datos.unidad !== "SERVICIO" && datos.stockInicial) {
       entrada.stockInicial = Number(datos.stockInicial)
     }
@@ -178,7 +177,7 @@ export function ProductoDialogo({ producto, aviso, porDefecto, onCerrar }: Props
 
   // Al cambiar el precio se pide confirmación «antes → después» (RF-05, RN-07).
   async function alEnviar(datos: DatosEsquema) {
-    if (esAdmin && producto && Number(datos.precioVenta) !== producto.precioVenta) {
+    if (esAdmin && producto && datos.precioVenta && Number(datos.precioVenta) !== producto.precioVenta) {
       setConfirmarPrecio(datos)
       return
     }
@@ -186,7 +185,7 @@ export function ProductoDialogo({ producto, aviso, porDefecto, onCerrar }: Props
   }
 
   async function reactivar() {
-    if (!producto) return
+    if (!esAdmin || producto?.precioVenta == null) return
     try {
       await activar.mutateAsync(producto.id)
       onCerrar()
@@ -230,7 +229,7 @@ export function ProductoDialogo({ producto, aviso, porDefecto, onCerrar }: Props
             <div className="space-y-4 overflow-y-auto px-5 py-4">
               <p>Vas a cambiar el precio de venta:</p>
               <p className="font-medium">
-                {formatearDinero(producto!.precioVenta)} →{" "}
+                {producto?.precioVenta == null ? "Pendiente" : formatearDinero(producto.precioVenta)} →{" "}
                 {formatearDinero(Number(confirmarPrecio.precioVenta))}
               </p>
               <p className="text-sm text-muted-foreground">
@@ -370,7 +369,7 @@ export function ProductoDialogo({ producto, aviso, porDefecto, onCerrar }: Props
                   ))}
                 </select>
               </Campo>
-              <Campo
+              {esAdmin ? <Campo
                 etiqueta="Precio de venta (IVA incluido)"
                 htmlPara="precioVenta"
                 error={errors.precioVenta?.message}
@@ -378,12 +377,11 @@ export function ProductoDialogo({ producto, aviso, porDefecto, onCerrar }: Props
                 <CampoDinero
                   id="precioVenta"
                   valor={precioVenta}
-                  deshabilitado={!!producto && !esAdmin}
                   onChange={(valor) =>
                     (setValue)("precioVenta", valor)
                   }
                 />
-              </Campo>
+              </Campo> : null}
               {esAdmin ? (
                 <Campo etiqueta="Costo" htmlPara="costo" error={errors.costo?.message}>
                   <CampoDinero
@@ -444,11 +442,11 @@ export function ProductoDialogo({ producto, aviso, porDefecto, onCerrar }: Props
               ) : null}
             </div>
             <DialogFooter className="mx-5 mb-4">
-              {producto && !producto.activo ? (
+              {esAdmin && producto && !producto.activo && producto.precioVenta != null ? (
                 <Button
                   type="button"
                   variant="ghost"
-                  disabled={activar.isPending}
+                  disabled={activar.isPending || mutacion.isPending || precioNumerico !== producto.precioVenta}
                   onClick={() => void reactivar()}
                 >
                   {activar.isPending ? (
@@ -460,7 +458,7 @@ export function ProductoDialogo({ producto, aviso, porDefecto, onCerrar }: Props
               <Button type="button" variant="outline" onClick={onCerrar}>
                 Cancelar
               </Button>
-              <Button type="submit" disabled={mutacion.isPending}>
+              <Button type="submit" disabled={!sesion.isSuccess || mutacion.isPending || activar.isPending}>
                 {mutacion.isPending ? (
                   <LoaderCircleIcon className="size-4 animate-spin" aria-hidden />
                 ) : null}

@@ -89,7 +89,7 @@ function aProducto(entrada: EntradaProducto, codigoBarras: string, anterior?: Pr
     proveedorNombre: proveedor?.razonSocial ?? null,
     unidad: entrada.unidad,
     tarifaIva: entrada.tarifaIva,
-    precioVenta: entrada.precioVenta ?? anterior?.precioVenta ?? 0,
+    precioVenta: entrada.precioVenta ?? anterior?.precioVenta ?? null,
     costo: entrada.costo ?? anterior?.costo,
     stock: entrada.stockInicial ?? 0,
     stockMinimo: entrada.stockMinimo ?? null,
@@ -108,6 +108,9 @@ export const handlers = [
   http.get("/api/producto", () =>
     HttpResponse.json(catalogoProductos.filter((p) => p.activo)),
   ),
+  http.get("/api/producto/inactivos", () =>
+    HttpResponse.json(catalogoProductos.filter((p) => !p.activo)),
+  ),
   http.get("/api/producto/buscar", ({ request }) => {
     const q = new URL(request.url).searchParams.get("q")?.toLowerCase() ?? ""
     return HttpResponse.json(
@@ -117,10 +120,8 @@ export const handlers = [
     )
   }),
   http.get("/api/producto/codigo/:codigo", ({ params }) => {
-    // Busca también inactivos, como el backend (RN-17): así se puede
-    // detectar «ya registrado» y reactivar desde /productos/nuevo.
     const encontrado = catalogoProductos.find(
-      (p) => p.codigoBarras === params.codigo,
+      (p) => p.activo && p.codigoBarras === params.codigo,
     )
     if (!encontrado) return new HttpResponse(null, { status: 404 })
     return HttpResponse.json(encontrado)
@@ -145,6 +146,7 @@ export const handlers = [
     const entrada = (await request.json()) as EntradaProducto
     const codigoBarras = entrada.codigoBarras || `2${Date.now().toString().slice(3, 13)}`
     const creado = aProducto(entrada, codigoBarras)
+    creado.activo = creado.precioVenta !== null
     catalogoProductos.push(creado)
     return HttpResponse.json(creado)
   }),
@@ -163,7 +165,7 @@ export const handlers = [
     catalogoProductos[indice] = actualizado
     return HttpResponse.json(actualizado)
   }),
-  http.delete("/api/producto/:id", ({ params }) => {
+  http.put("/api/producto/:id/inactivar", ({ params }) => {
     const id = Number(params.id)
     const encontrado = catalogoProductos.find((p) => p.id === id)
     if (!encontrado) return new HttpResponse(null, { status: 404 })
@@ -175,6 +177,9 @@ export const handlers = [
     const id = Number(params.id)
     const encontrado = catalogoProductos.find((p) => p.id === id)
     if (!encontrado) return new HttpResponse(null, { status: 404 })
+    if (encontrado.precioVenta == null) {
+      return HttpResponse.json({ mensaje: "El precio de venta debe ser mayor a cero." }, { status: 400 })
+    }
     const activo = { ...encontrado, activo: true }
     catalogoProductos[catalogoProductos.indexOf(encontrado)] = activo
     return HttpResponse.json(activo)

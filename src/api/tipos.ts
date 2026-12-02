@@ -83,7 +83,7 @@ export interface Producto {
   proveedorNombre: string | null
   unidad: Unidad
   tarifaIva: TarifaIva
-  precioVenta: number
+  precioVenta: number | null
   costo?: number
   stock: number
   stockMinimo: number | null
