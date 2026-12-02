@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { PrinterIcon } from "lucide-react"
 import { useParams } from "react-router-dom"
+import { urlApi } from "@/api/cliente"
 import { AvisoError } from "@/componentes/comunes/AvisoError"
 import { PaginaTitulo } from "@/componentes/comunes/PaginaTitulo"
 import { PantallaCarga } from "@/componentes/comunes/PantallaCarga"
@@ -9,12 +10,14 @@ import { Input } from "@/componentes/ui/input"
 import { formatearDinero } from "@/lib/formato"
 import { notificarError } from "@/lib/notificaciones"
 import { useAnularVenta } from "../hooks/useAnularVenta"
+import { useCajaPorId } from "../hooks/useCajaPorId"
 import { useVenta } from "../hooks/useVenta"
 
 export function VentaDetalle() {
   const params = useParams<{ id: string }>()
   const id = params.id ? Number(params.id) : null
   const venta = useVenta(id)
+  const caja = useCajaPorId(venta.data?.estado === "CONFIRMADA" ? venta.data.cajaId : undefined)
   const anular = useAnularVenta()
   const [motivo, setMotivo] = useState("")
   const [confirmando, setConfirmando] = useState(false)
@@ -30,11 +33,13 @@ export function VentaDetalle() {
   }
 
   const v = venta.data
+  // RN-47: la caja de esta venta debe seguir abierta.
+  const puedeAnular = v.estado === "CONFIRMADA" && caja.isSuccess && caja.data.estado === "ABIERTA"
 
   async function enviarAnulacion() {
-    if (!id) return
+    if (!id || !puedeAnular) return
     try {
-      await anular.mutateAsync({ id, motivo })
+      await anular.mutateAsync({ id, motivo: motivo.trim() })
       setConfirmando(false)
       setMotivo("")
     } catch {
@@ -44,7 +49,7 @@ export function VentaDetalle() {
 
   function reimprimir() {
     if (!id) return
-    if (!window.open(`/api/venta/${id}/tirilla`, "_blank")) {
+    if (!window.open(urlApi(`/api/venta/${id}/tirilla`), "_blank")) {
       notificarError("No se pudo abrir la tirilla.", "Permite las ventanas emergentes e inténtalo de nuevo.")
     }
   }
@@ -56,6 +61,7 @@ export function VentaDetalle() {
         descripcion={v.estado}
       />
       {anular.isError ? <AvisoError error={anular.error} /> : null}
+      {caja.isError ? <AvisoError error={caja.error} /> : null}
       <div className="space-y-1 text-sm">
         <p>Fecha: {new Date(v.fecha).toLocaleString("es-CO")}</p>
         <p>Cajero: {v.usuarioNombre}</p>
@@ -93,19 +99,23 @@ export function VentaDetalle() {
           <PrinterIcon className="size-4" aria-hidden />
           Reimprimir tirilla
         </Button>
-        {v.estado !== "ANULADA" ? (
+        {puedeAnular ? (
           <Button variant="destructive" onClick={() => setConfirmando(true)}>
             Anular
           </Button>
         ) : null}
       </div>
-      {confirmando ? (
+      {v.estado === "CONFIRMADA" && caja.data?.estado === "CERRADA" ? (
+        <p className="text-sm text-muted-foreground">La caja de esta venta ya está cerrada.</p>
+      ) : null}
+      {puedeAnular && confirmando ? (
         <div className="space-y-2 rounded-xl border bg-card p-4">
           <label className="text-sm font-medium" htmlFor="motivo">
             Motivo de anulación
           </label>
           <Input
             id="motivo"
+            maxLength={150}
             value={motivo}
             onChange={(e) => setMotivo(e.target.value)}
           />

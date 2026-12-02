@@ -11,10 +11,14 @@ export type OpcionesPeticion = Omit<RequestInit, "headers"> & {
   headers?: Encabezados
 }
 
+export function urlApi(ruta: string): string {
+  return `${BASE}${ruta}`
+}
+
 async function enviar(ruta: string, opciones: RequestInit): Promise<Response> {
   let respuesta: Response
   try {
-    respuesta = await fetch(`${BASE}${ruta}`, {
+    respuesta = await fetch(urlApi(ruta), {
       ...opciones,
       credentials: "include",
     })

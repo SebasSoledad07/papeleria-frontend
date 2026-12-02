@@ -9,8 +9,9 @@ export function useCerrarCaja() {
     mutationFn: (datos: { id: number; entrada: CierreCaja }) =>
       apiPost<Caja>(`/api/caja/${datos.id}/cerrar`, datos.entrada),
     onSuccess: () => notificarExito("Caja cerrada."),
-    onSettled: () => {
+    onSettled: (_resultado, _error, { id }) => {
       void queryClient.invalidateQueries({ queryKey: ["caja-abierta"] })
+      void queryClient.invalidateQueries({ queryKey: ["caja", id] })
     },
   })
 }

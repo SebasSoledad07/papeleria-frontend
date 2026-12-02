@@ -304,6 +304,9 @@ export const handlers = [
       diferencia: null,
     }),
   ),
+  http.get("/api/caja/:id", ({ params }) =>
+    HttpResponse.json({ id: Number(params.id), estado: "ABIERTA" }),
+  ),
   http.post("/api/caja/abrir", async ({ request }) => {
     const body = (await request.json()) as { baseEfectivo: number }
     return HttpResponse.json({
