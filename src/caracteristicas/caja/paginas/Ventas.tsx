@@ -1,11 +1,12 @@
 import { useState } from "react"
 import { Link } from "react-router-dom"
 import { AvisoError } from "@/componentes/comunes/AvisoError"
+import { Campo } from "@/componentes/comunes/Campo"
 import { PaginaTitulo } from "@/componentes/comunes/PaginaTitulo"
 import { PantallaCarga } from "@/componentes/comunes/PantallaCarga"
 import { Button } from "@/componentes/ui/button"
 import { Input } from "@/componentes/ui/input"
-import { formatearDinero } from "@/lib/formato"
+import { formatearDinero, formatearFechaHora } from "@/lib/formato"
 import { useVentas } from "../hooks/useVentas"
 
 export function Ventas() {
@@ -26,34 +27,33 @@ export function Ventas() {
     <div className="space-y-6">
       <PaginaTitulo titulo="Ventas" descripcion="Consulta de ventas registradas." />
       {ventas.isError ? <AvisoError error={ventas.error} /> : null}
-      <div className="flex flex-wrap gap-2">
-        <Input
-          placeholder="Consecutivo"
-          value={consecutivo}
-          onChange={(e) => setConsecutivo(e.target.value.replace(/\D/g, ""))}
-        />
-        <Input
-          type="date"
-          value={desde}
-          onChange={(e) => setDesde(e.target.value)}
-        />
-        <Input
-          type="date"
-          value={hasta}
-          onChange={(e) => setHasta(e.target.value)}
-        />
-        <Button
-          onClick={() =>
-            setFiltros({
-              consecutivo: consecutivo ? Number(consecutivo) : undefined,
-              desde: desde || undefined,
-              hasta: hasta || undefined,
-            })
-          }
-        >
-          Buscar
-        </Button>
-      </div>
+      <form className="flex flex-wrap items-end gap-2" onSubmit={(evento) => {
+        evento.preventDefault()
+        setFiltros({
+          consecutivo: consecutivo ? Number(consecutivo) : undefined,
+          desde: desde || undefined,
+          hasta: hasta || undefined,
+        })
+      }}>
+        <Campo etiqueta="Consecutivo" htmlPara="ventas-consecutivo">
+          <Input
+            id="ventas-consecutivo"
+            inputMode="numeric"
+            placeholder="Consecutivo"
+            value={consecutivo}
+            onChange={(evento) => setConsecutivo(evento.target.value.replace(/\D/g, ""))}
+          />
+        </Campo>
+        <Campo etiqueta="Desde" htmlPara="ventas-desde">
+          <Input id="ventas-desde" type="date" value={desde}
+            onChange={(evento) => setDesde(evento.target.value)} />
+        </Campo>
+        <Campo etiqueta="Hasta" htmlPara="ventas-hasta">
+          <Input id="ventas-hasta" type="date" value={hasta}
+            onChange={(evento) => setHasta(evento.target.value)} />
+        </Campo>
+        <Button type="submit">Buscar</Button>
+      </form>
       <div className="rounded-xl border bg-card">
         <table className="w-full text-sm">
           <thead>
@@ -70,7 +70,7 @@ export function Ventas() {
             {(ventas.data ?? []).map((v) => (
               <tr key={v.id} className="border-b last:border-0">
                 <td className="p-2">{v.consecutivo}</td>
-                <td className="p-2">{new Date(v.fecha).toLocaleString("es-CO")}</td>
+                <td className="p-2">{formatearFechaHora(v.fecha)}</td>
                 <td className="p-2">{v.usuarioNombre}</td>
                 <td className="p-2 text-right">{formatearDinero(v.total)}</td>
                 <td className="p-2">{v.estado}</td>

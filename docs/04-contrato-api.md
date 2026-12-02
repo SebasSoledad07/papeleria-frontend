@@ -172,6 +172,12 @@ Los reportes de utilidad y valor de inventario son exclusivos de `ADMIN`, inclui
 
 `GET /api/caja/{id}` entrega el estado de la caja indicada por `VentaDto.cajaId`. Solo `ADMIN` puede llamar a `POST /api/venta/{id}/anular` con `{ motivo }` (obligatorio, máximo 150 caracteres). La acción devuelve `200 VentaDto` con la venta anulada. La venta debe estar confirmada y su caja original abierta. El servidor devuelve las existencias de los productos y excluye la venta anulada del efectivo esperado al cerrar.
 
+### 4.12 Listado de ventas (RF-27, RN-39)
+
+`GET /api/venta` devuelve `200 VentaDto[]`, de la venta más reciente a la más antigua. Todos los filtros son opcionales y se aplican en conjunto. `consecutivo`, `cajeroId` y `clienteId` buscan coincidencias exactas. `desde` y `hasta` reciben fecha y hora ISO 8601 con zona horaria y se aplican de forma inclusiva.
+
+La pantalla de Ventas convierte el día seleccionado en los límites de ese día en Bogotá. Para el 29 de noviembre de 2026, envía `2026-11-29T00:00:00-05:00` como inicio y `2026-11-29T23:59:59.999999-05:00` como fin.
+
 ## 5. Roles y permisos (reglas actuales de `SecurityConfig`)
 
 | Recurso | Acceso |
