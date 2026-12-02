@@ -2,6 +2,7 @@ import { useState } from "react"
 import { PrinterIcon } from "lucide-react"
 import { useParams } from "react-router-dom"
 import { urlApi } from "@/api/cliente"
+import { useSesion } from "@/caracteristicas/autenticacion"
 import { AvisoError } from "@/componentes/comunes/AvisoError"
 import { PaginaTitulo } from "@/componentes/comunes/PaginaTitulo"
 import { PantallaCarga } from "@/componentes/comunes/PantallaCarga"
@@ -17,7 +18,9 @@ export function VentaDetalle() {
   const params = useParams<{ id: string }>()
   const id = params.id ? Number(params.id) : null
   const venta = useVenta(id)
-  const caja = useCajaPorId(venta.data?.estado === "CONFIRMADA" ? venta.data.cajaId : undefined)
+  const sesion = useSesion()
+  const esAdmin = sesion.data?.rol === "ADMIN"
+  const caja = useCajaPorId(esAdmin && venta.data?.estado === "CONFIRMADA" ? venta.data.cajaId : undefined)
   const anular = useAnularVenta()
   const [motivo, setMotivo] = useState("")
   const [confirmando, setConfirmando] = useState(false)
@@ -33,8 +36,8 @@ export function VentaDetalle() {
   }
 
   const v = venta.data
-  // RN-47: la caja de esta venta debe seguir abierta.
-  const puedeAnular = v.estado === "CONFIRMADA" && caja.isSuccess && caja.data.estado === "ABIERTA"
+  // RN-38 y RN-47: solo ADMIN puede anular mientras siga abierta la caja original.
+  const puedeAnular = esAdmin && v.estado === "CONFIRMADA" && caja.isSuccess && caja.data.estado === "ABIERTA"
 
   async function enviarAnulacion() {
     if (!id || !puedeAnular) return
