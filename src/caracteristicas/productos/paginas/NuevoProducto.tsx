@@ -46,7 +46,11 @@ export function NuevoProducto() {
   // RN-17 y RN-48: la búsqueda por código solo entrega activos.
   const buscarInactivo = noRegistrado && sesion.data?.rol === "ADMIN"
   const inactivos = useProductosInactivos(buscarInactivo)
-  const inactivo = buscarInactivo ? inactivos.data?.find((p) => p.codigoBarras === codigo) : undefined
+  // RN-14: la API guarda UPC-A como EAN-13.
+  const codigoNormalizado = codigo?.length === 12 ? `0${codigo}` : codigo
+  const inactivo = buscarInactivo
+    ? inactivos.data?.find((p) => p.codigoBarras === codigoNormalizado)
+    : undefined
   const buscarSugerencia = noRegistrado && sesion.isSuccess &&
     (!buscarInactivo || (inactivos.isSuccess && !inactivo))
   const sugerencia = useSugerencia(codigo, buscarSugerencia)
