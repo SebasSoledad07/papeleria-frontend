@@ -9,7 +9,6 @@
 | # | Tema | Hoy en el código | Pregunta |
 |---|---|---|---|
 | D-C1 | Cuerpo de error | `ErrorRespuesta{timestamp, mensaje, ruta, codigo?}` | Los errores de autorización tienen código. ¿Qué otros errores necesitan un código estable? |
-| D-C2 | CSRF | `SecurityConfig` lo tiene **deshabilitado** | ¿Se habilita en v1? Si no, el frontend no pide ni envía `X-XSRF-TOKEN`. Recomendado: mantenerlo deshabilitado (cookie de sesión SameSite + proxy en dev) |
 | D-C3 | Sesión | `GET /api/auth/sesion` devuelve `SesionDto` (o 401 sin cuerpo) | ¿Conservamos `sesion` o migramos a `/api/auth/me`? Recomendado: conservar `sesion` (ya implementado) |
 | D-C5 | Paths en singular/plural | Todo en **singular**: `/api/producto`, `/api/categoria`, … | ¿Confirmamos singular como estándar del contrato? Los ejemplos de `integracion-api.md` usan plural |
 | D-C6 | Validaciones sin mensaje propio | `ProductoRequest` usa mensajes por defecto de Bean Validation (**en inglés**), p. ej. `Unidad.valueOf(...)` inválida → **500** | ¿Ajustar mensajes a español (RN-03) y devolver 400 en validaciones de producto/unidad/precio? |
@@ -18,7 +17,8 @@
 ## 2. Autenticación y sesión
 
 - **Cookie de sesión HTTP (`JSESSIONID`)**; `HttpSessionSecurityContextRepository` + `SessionCreationPolicy.IF_REQUIRED`. Todas las llamadas con `credentials: 'include'`.
-- **CSRF deshabilitado hoy** (D-C2): el frontend no envía token mientras siga así.
+- **CSRF (RN-49).** Antes de una escritura, incluidos login, logout y multipart, consultar `GET /api/auth/csrf` con credenciales y enviar la cabecera `X-XSRF-TOKEN` recibida. El backend usa la cookie `XSRF-TOKEN` y la renueva tras login y logout. Un token ausente o inválido devuelve `403`.
+- Las cookies usan `SameSite=Lax` y son seguras en producción. Para solicitudes desde otro origen, configurar `CORS_ORIGENES` en el backend con el origen exacto del frontend. OpenAPI está disponible en `/v3/api-docs` con el perfil `dev`.
 - **`401` sin cuerpo JSON** (usa `HttpStatusEntryPoint`): se detecta por el código HTTP.
 
 ## 3. Errores
@@ -43,6 +43,7 @@ Cuerpo uniforme de error (`ErrorRespuesta`). `codigo` aparece en los errores de 
 
 | Método y ruta | Cuerpo/Salida | Notas |
 |---|---|---|
+| `GET /api/auth/csrf` | `204` con `X-XSRF-TOKEN` en la respuesta | público, sin caché |
 | `POST /api/auth/login` | `{ "usuario": "admin", "clave": "..." }` → `200 { "nombre": "Administrador", "rol": "ADMIN" }` | `nombre` = nombre a mostrar; `rol` ∈ `ADMIN`\|`CAJERO`\|`BODEGUERO`. Credenciales malas → `400` |
 | `POST /api/auth/logout` | → `204` | cierra sesión y revierte la sesión HTTP |
 | `GET /api/auth/sesion` | → `200 SesionDto` si hay sesión; `401` sin cuerpo si no | equivale al «usuario actual» |
@@ -94,7 +95,7 @@ Adm. inicial (D-4): se crea al arrancar si la tabla está vacía, desde `ADMIN_I
 
 ### 4.6 Producto — `/api/producto`
 
-`ProductoRequest` (crear): `{ codigoBarras?, nombre(oblig, ≤150), marca?(≤100), categoriaId(oblig), proveedorId?, unidad(oblig), tarifaIva(oblig), precioVenta(oblig, >0), costo?(≥0), stockInicial?(int), stockMinimo?(int) }`. El valor inicial de `costo` por defecto es cero. Al editar, omitir `precioVenta` o `costo` conserva el valor actual.
+`ProductoRequest` (crear) incluye `codigoBarras?`, `nombre` (obligatorio, ≤150), `marca?` (≤100), `categoriaId`, `proveedorId?`, `unidad`, `tarifaIva`, `precioVenta?`, `costo?` (≥0), `stockInicial?` y `stockMinimo?` (enteros). El costo inicial por defecto es cero. Al editar, omitir precio o costo conserva el valor actual.
 
 El stock inicial positivo genera un movimiento `STOCK_INICIAL` en la misma transacción del alta (RN-20 y RN-21). Cuando se omite o es cero, el producto queda en cero sin movimiento. Una cantidad negativa o un stock positivo para `SERVICIO` devuelve `400` (RN-19 y RN-24).
 
@@ -104,16 +105,19 @@ El stock inicial positivo genera un movimiento `STOCK_INICIAL` en la misma trans
 
 `ProductoDto`: `{ id, codigoBarras, nombre, marca, categoriaId, categoriaNombre, proveedorId, proveedorNombre, unidad, tarifaIva, precioVenta, costo, stock, stockMinimo, activo }`. **`tarifaIva` sale como `"19"`, `"5"`, `"0"`, `"EXCLUIDO"`.** Todos los campos con dinero son enteros COP.
 
-**RN-44.** `costo` solo aparece para `ADMIN`, incluidas las respuestas de escritura. `BODEGUERO` puede asignar el precio inicial y editar los datos de catálogo. En una edición, un precio distinto al vigente devuelve `403` y revierte toda la solicitud. Si `BODEGUERO` envía `costo`, se ignora tanto en la creación como en la edición.
+**RN-44 y RN-48.** `ADMIN` crea productos activos con precio obligatorio en pesos enteros, mayor a cero y de hasta 12 dígitos. `BODEGUERO` crea productos inactivos con `precioVenta: null` en la respuesta y debe omitir precio y costo en la solicitud. Enviar un precio al crear o cambiar el vigente al editar devuelve `403`. El costo se omite en las respuestas para roles distintos de `ADMIN`.
 
 | Método y ruta | Cuerpo | Salida | Notas |
 |---|---|---|---|
 | `GET /api/producto` | — | `ProductoDto[]` | solo activos, ordenados por nombre |
-| `GET /api/producto/codigo/{codigo}` | — | `ProductoDto` | por código normalizado; `404` si no existe |
+| `GET /api/producto/codigo/{codigo}` | — | `ProductoDto` | por código normalizado, solo activos; `404` si el código no pertenece a un activo |
+| `GET /api/producto/inactivos` | — | `ProductoDto[]` | solo `ADMIN`, incluye productos pendientes de precio |
 | `GET /api/producto/buscar?q={texto}` | — | `ProductoDto[]` | búsqueda por nombre parecido (unaccent + pg_trgm); «lapiz» encuentra «Lápiz» |
 | `POST /api/producto` | `ProductoRequest` | `ProductoDto` | `200` |
 | `PUT /api/producto/{id}/precio` | `{ "precioVenta": 4500 }` | `ProductoDto` | solo `ADMIN`, registra historial de precios si cambia. Precio faltante o inválido → `400` |
 | `PUT /api/producto/{id}` | `ProductoRequest` con `precioVenta` y `costo` opcionales | `ProductoDto` | `ADMIN` o `BODEGUERO`, según RN-44 |
+| `PUT /api/producto/{id}/inactivar` | — | `ProductoDto` | `ADMIN` o `BODEGUERO`, conserva historial (RN-17) |
+| `PUT /api/producto/{id}/activar` | — | `ProductoDto` | solo `ADMIN`, requiere precio válido |
 
 ### 4.7 Inventario — `/api/inventario`
 
@@ -127,6 +131,21 @@ Cada ajuste genera movimiento de kárdex (RN-21, RN-20). `cantidad` no-entero �
 `POST /api/inventario/compras` y `GET /api/inventario/compras/{id}` están disponibles para `ADMIN` y `BODEGUERO`. El registro sigue recibiendo `detalle[].costoUnitario`. La respuesta solo incluye ese campo para `ADMIN` (RN-44).
 
 Las compras que comparten un producto actualizan su saldo y costo promedio en orden transaccional. Cada línea usa el saldo y costo vigentes después de las entradas anteriores, aplica el redondeo al peso y registra su propio movimiento `ENTRADA_COMPRA` (RN-20 y RN-23).
+
+#### Conteo físico (RN-46, RF-18)
+
+Rutas relativas a `/api/inventario/conteo-fisico/sesiones`, disponibles para `ADMIN` y `BODEGUERO`.
+
+| Método y ruta | Cuerpo | Salida |
+|---|---|---|
+| `POST` en la ruta base | — | `201 ConteoSesionDto` |
+| `GET /abierta` | — | `ConteoSesionDto` o `404` si no hay sesión abierta |
+| `GET /{id}` | — | `ConteoSesionDto`, incluso tras cerrar |
+| `POST /{id}/productos/{productoId}` | `{ cantidadContada }`, entero ≥ 0 | `ConteoDetalleDto`; una nueva captura reemplaza la anterior del mismo producto |
+| `POST /{id}/aplicar` | — | `{ ajustesAplicados }` |
+| `POST /{id}/cancelar` | — | `ConteoSesionDto` con las capturas conservadas |
+
+La sesión incluye `id`, `estado` (`ABIERTA`, `APLICADA` o `CANCELADA`), `creadoPor`, `creadoEn`, `cerradoEn`, `aplicadoPor` y `detalles`. Cada detalle incluye `productoId`, `cantidadContada`, `stockAlContar`, `diferencia` y `contadoEn`. El servidor aplica la diferencia capturada al saldo vigente. La apertura concurrente devuelve `400 CONTEO_YA_ABIERTO`. Las escrituras sobre una sesión cerrada devuelven `400 CONTEO_CERRADO`.
 
 ### 4.8 Catálogo externo — `/api/catalogo` (RN-16)
 
@@ -148,14 +167,20 @@ Acceso para `ADMIN` y `CAJERO`. El cuerpo admite `autorizacionDescuento?: { usua
 
 Los reportes de utilidad y valor de inventario son exclusivos de `ADMIN`, incluidas sus exportaciones disponibles. Las consultas y exportaciones de pedido por proveedor y productos sin movimiento siguen disponibles para los demás roles, con las columnas de costo y valor omitidas.
 
+### 4.11 Anulación de venta (RN-47)
+
+`GET /api/caja/{id}` entrega el estado de la caja indicada por `VentaDto.cajaId`. `POST /api/venta/{id}/anular` recibe `{ motivo }` y devuelve `200` sin cuerpo. La venta debe estar confirmada y su caja original abierta. El servidor devuelve las existencias de los productos y excluye la venta anulada del efectivo esperado al cerrar.
+
 ## 5. Roles y permisos (reglas actuales de `SecurityConfig`)
 
 | Recurso | Acceso |
 |---|---|
 | `/`, `/index.html`, `/login.html`, `/favicon.ico`, `/error`, `/css&#47;**`, `/js&#47;**`, `/sonidos&#47;**`, `/images&#47;**`, `/api/auth/login`, `/api/auth/logout` | público |
 | `/api/usuario/**`, `/api/configuracion/**`, `/api/auditoria/**` | **solo ADMIN** |
-| POST/PUT/DELETE `/api/categoria/**` y `/api/proveedor/**` | **solo ADMIN** |
-| GET `/api/categoria/**`, GET `/api/proveedor/**`, GET `/api/producto/**`, `/api/catalogo/**`, `/api/auth/sesion` | cualquier rol **autenticado** |
+| POST/PUT/DELETE `/api/categoria/**`, GET `/api/producto/inactivos`, PUT de precio o activación | **solo ADMIN** |
+| Escrituras de proveedores, alta, edición general e inactivación de productos | **ADMIN** o **BODEGUERO** |
+| GET de categorías, proveedores, catálogo activo, catálogo externo y sesión | cualquier rol **autenticado** |
+| `/api/caja/**` y `/api/venta/**` | **ADMIN** o **CAJERO** |
 | `/api/inventario/**` | **ADMIN** o **BODEGUERO** |
 
 ## 6. Endpoints pendientes de esta referencia
