@@ -169,7 +169,7 @@ Los reportes de utilidad y valor de inventario son exclusivos de `ADMIN`, inclui
 
 ### 4.11 Anulación de venta (RN-47)
 
-`GET /api/caja/{id}` entrega el estado de la caja indicada por `VentaDto.cajaId`. `POST /api/venta/{id}/anular` recibe `{ motivo }` y devuelve `200 VentaDto` con la venta anulada. La venta debe estar confirmada y su caja original abierta. El servidor devuelve las existencias de los productos y excluye la venta anulada del efectivo esperado al cerrar.
+`GET /api/caja/{id}` entrega el estado de la caja indicada por `VentaDto.cajaId`. Solo `ADMIN` puede llamar a `POST /api/venta/{id}/anular` con `{ motivo }` (obligatorio, máximo 150 caracteres). La acción devuelve `200 VentaDto` con la venta anulada. La venta debe estar confirmada y su caja original abierta. El servidor devuelve las existencias de los productos y excluye la venta anulada del efectivo esperado al cerrar.
 
 ## 5. Roles y permisos (reglas actuales de `SecurityConfig`)
 
@@ -180,7 +180,7 @@ Los reportes de utilidad y valor de inventario son exclusivos de `ADMIN`, inclui
 | POST/PUT/DELETE `/api/categoria/**`, GET `/api/producto/inactivos`, PUT de precio o activación | **solo ADMIN** |
 | Escrituras de proveedores, alta, edición general e inactivación de productos | **ADMIN** o **BODEGUERO** |
 | GET de categorías, proveedores, catálogo activo, catálogo externo y sesión | cualquier rol **autenticado** |
-| `/api/caja/**` y `/api/venta/**` | **ADMIN** o **CAJERO** |
+| `/api/caja/**` y `/api/venta/**` | **ADMIN** o **CAJERO**, con anulación de ventas exclusiva de **ADMIN** |
 | `/api/inventario/**` | **ADMIN** o **BODEGUERO** |
 
 ## 6. Endpoints pendientes de esta referencia
