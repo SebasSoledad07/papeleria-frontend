@@ -23,7 +23,7 @@
 
 ## 3. Errores
 
-Cuerpo uniforme de error (`ErrorRespuesta`). `codigo` aparece en los errores de autorización de descuentos. En los demás errores puede estar ausente (D-C1).
+Cuerpo uniforme de error (`ErrorRespuesta`). `codigo` identifica, entre otros, errores de autorización de descuentos y conflictos de sesión de conteo. Otros errores pueden omitirlo (D-C1).
 
 ```json
 { "timestamp": "2026-10-08T12:00:00Z", "mensaje": "Ya existe un producto con el codigo de barras '7701234567890'.", "ruta": "/api/producto" }
@@ -33,8 +33,9 @@ Cuerpo uniforme de error (`ErrorRespuesta`). `codigo` aparece en los errores de 
 |---|---|---|
 | 400 | `ErrorNegocio` | «Usuario o contrasena incorrectos.» · «Ya existe un producto con el codigo de barras '...'.» · «La cantidad debe ser mayor a cero.» · «El motivo es obligatorio para el ajuste de inventario.» · «Stock insuficiente para el producto 'X'. Disponible: N, solicitado: N.» · «Ya existe una categoria con el nombre '...'.» · «Ya existe un proveedor con la razon social '...'.» / «... el NIT '...'.» · «El rol '...' no es valido.» |
 | 400 | Validación Bean | `mensaje` = texto concatenado `campo: mensaje; campo: ...` (español en usuario/categoria/proveedor; **inglés por defecto en producto**, D-C6) |
-| 403 | `AccessDeniedException` | «No tiene permiso para realizar esta accion.» (mismo cuerpo; también vía `denegado` en `SecurityConfig`) |
+| 403 | Permisos o CSRF | «No tiene permiso para realizar esta accion.» |
 | 404 | `RecursoNoEncontrado` | «No existe el producto con id 3.» · «No existe un producto con el codigo '...'.» · «No existe la categoria con id 1.» · «No existe el usuario con id 2.» |
+| 405 | Método HTTP no permitido | «El método HTTP no está permitido para este recurso.» La cabecera `Allow` indica los métodos admitidos. |
 | 500 | Error no controlado | «Ocurrio un error inesperado. Intente de nuevo.» |
 
 ## 4. Endpoints (implementados hoy)
@@ -175,7 +176,7 @@ Los reportes de utilidad y valor de inventario son exclusivos de `ADMIN`, inclui
 
 | Recurso | Acceso |
 |---|---|
-| `/`, `/index.html`, `/login.html`, `/favicon.ico`, `/error`, `/css&#47;**`, `/js&#47;**`, `/sonidos&#47;**`, `/images&#47;**`, `/api/auth/login`, `/api/auth/logout` | público |
+| `/`, `/index.html`, `/login.html`, `/favicon.ico`, `/error`, `/css&#47;**`, `/js&#47;**`, `/sonidos&#47;**`, `/images&#47;**`, `GET /api/auth/csrf`, `/api/auth/login`, `/api/auth/logout` | público, con CSRF para login y logout |
 | `/api/usuario/**`, `/api/configuracion/**`, `/api/auditoria/**` | **solo ADMIN** |
 | POST/PUT/DELETE `/api/categoria/**`, GET `/api/producto/inactivos`, PUT de precio o activación | **solo ADMIN** |
 | Escrituras de proveedores, alta, edición general e inactivación de productos | **ADMIN** o **BODEGUERO** |
@@ -194,4 +195,4 @@ Quedan sin implementar la vista previa de totales (`POST /api/ventas/calcular`),
 3. Sesión vigente se consulta con `GET /api/auth/sesion` (D-C3).
 4. `401` (sin cuerpo) ⇒ cerrar estado de sesión y volver a `/login`.
 5. `403` ⇒ mostrar «No tienes permiso» sin tratarlo como falla.
-6. Mostrar `mensaje` en español y usar `codigo` cuando el cliente deba reaccionar a la autorización de un descuento.
+6. Mostrar `mensaje` en español y usar `codigo` para reaccionar a la autorización de un descuento o a un conflicto de sesión de conteo.
