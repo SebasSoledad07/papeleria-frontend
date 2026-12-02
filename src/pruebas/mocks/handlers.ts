@@ -98,6 +98,9 @@ function aProducto(entrada: EntradaProducto, codigoBarras: string, anterior?: Pr
 }
 
 export const handlers = [
+  http.get("/api/auth/csrf", () =>
+    new HttpResponse(null, { status: 204, headers: { "X-XSRF-TOKEN": "token-de-prueba" } }),
+  ),
   http.get("/api/auth/sesion", () =>
     HttpResponse.json({ nombre: "Administrador", rol: "ADMIN" }),
   ),
